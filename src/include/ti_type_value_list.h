@@ -75,6 +75,23 @@ ti_status_t val_list_push_raw(list_t *list, value_t *val);
 ti_status_t val_list_pop(list_t *list, value_t **out);
 
 /**
+ * @brief Remove the element at the given index and shift the following elements left.
+ * The element's payload is freed. Capacity is kept, so this never allocates.
+ * @param list List reference object.
+ * @param index Zero-based index of the element to remove.
+ * @return TI_OK, TI_ERR_INDEX_OUT_OF_RANGE or TI_ERR_INVALID_ARG.
+ */
+ti_status_t val_list_remove(list_t *list, int index);
+
+/**
+ * @brief Remove every element of the list and free their payloads.
+ * Capacity is kept, so the next pushes do not allocate.
+ * @param list List reference object.
+ * @return TI_OK or TI_ERR_INVALID_ARG.
+ */
+ti_status_t val_list_clear(list_t *list);
+
+/**
  * @brief Retrieve the element at the given index (val_copy: a container element is shared, not cloned).
  * @param list List reference object.
  * @param index Zero-based element index.

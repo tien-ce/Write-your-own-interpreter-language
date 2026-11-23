@@ -234,6 +234,46 @@ ti_status_t val_list_pop(list_t *list, value_t **out)
     return TI_OK;
 }
 
+/* Remove the element at the given index and shift the following elements left */
+ti_status_t val_list_remove(list_t *list, int index)
+{
+    if (list == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+    if (index < 0 || index >= list->count) {
+        return TI_ERR_INDEX_OUT_OF_RANGE;
+    }
+
+    /* Items are inline: free only the payload of the removed element */
+    val_free_internal(&list->items[index]);
+
+    /* Close the gap: each struct copy moves the payload ownership one slot left */
+    for (int i = index; i < list->count - 1; i++) {
+        list->items[i] = list->items[i + 1];
+    }
+
+    /* The last slot now holds a stale copy, and leaves the range that owns payloads */
+    list->count--;
+    return TI_OK;
+}
+
+/* Remove every element and keep the allocated slots */
+ti_status_t val_list_clear(list_t *list)
+{
+    if (list == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+
+    /* Items are inline: free only their payloads */
+    for (int i = 0; i < list->count; i++) {
+        val_free_internal(&list->items[i]);
+    }
+
+    /* Capacity stays, so the next pushes do not allocate */
+    list->count = 0;
+    return TI_OK;
+}
+
 /* Retrieve a deep copy of the element at the given index */
 ti_status_t val_list_get(list_t *list, int index, value_t **out)
 {

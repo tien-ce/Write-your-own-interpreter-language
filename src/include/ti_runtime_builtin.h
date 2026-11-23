@@ -1,6 +1,8 @@
 #ifndef TI_RUNTIME_BUILTIN_H
 #define TI_RUNTIME_BUILTIN_H
 
+#include "ti_type_func.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -24,6 +26,16 @@ void ti_runtime_builtin_bytes_register(void);
 
 /** @brief Register pow, sqrt, exp, log, log10, sin, cos, tan, atan2, pi, floor, ceil, round, abs, min, max. */
 void ti_runtime_builtin_math_register(void);
+
+/* -------------------- Value Type Methods -------------------- */
+
+/**
+ * @brief Find a list method by name, called from a script as l.name(...).
+ * @param name Method name.
+ * @return The method's row (static, receives the list as argument 0), or NULL if lists have no
+ *         method with that name.
+ */
+const ti_builtin_def_t *ti_runtime_builtin_list_find_method(const char *name);
 
 #ifdef __cplusplus
 }

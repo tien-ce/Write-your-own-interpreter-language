@@ -4,6 +4,7 @@
 #include "include/ti_runtime_visitor.h"
 #include "include/tracked_memory.h"
 #include "include/debug.h"
+#include "include/ti_runtime_builtin.h"
 #include "TienInterpreter.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -457,8 +458,8 @@ out:
 }
 
 /**
- * @brief Evaluate a method call node: object.method(args) runs the method of the receiver's handle type,
- * with the receiver passed as argument 0 (self).
+ * @brief Evaluate a method call node: object.method(args) runs the method of the receiver's type
+ * (handle or built-in value type) with the receiver as argument 0 (self), or a module's function.
  * @param rt Pointer to active runtime instance.
  * @param ctx Pointer to context.
  * @param node Method call AST node.
@@ -477,18 +478,20 @@ value_t *eval_method_call(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         return NULL;
     }
 
-    /* Step 1: evaluate the receiver; it is a copy, so the handle stays alive during the call */
+    /* Step 1: evaluate the receiver; a handle, list, dict or bytes copy shares its object, so it stays
+     * alive during the call and a method writes into the original */
     argv[0] = visitor_visit(rt, ctx, node->value.method_call.object);
     if (argv[0] == NULL) {
         goto out;
     }
 
-    /* Steps 2-3: find the function in the receiver's table: a module's functions or a handle type's methods */
-    const ti_builtin_def_t *method = NULL; /* native function found (native module or handle type) */
+    /* Steps 2-3: find the function in the receiver's table: a module's functions or a type's methods */
+    const ti_builtin_def_t *method = NULL; /* native function found (native module, handle or value type) */
     function_t builtin;                    /* storage for that native function, described as a function_t */
     function_t *func = NULL;               /* function to run: &builtin, or an entry of a script module namespace */
-    bool with_self = true;                 /* handle methods receive the receiver as argument 0 (self) */
-    if (argv[0]->type == VAL_MODULE) {
+    bool with_self = true;                 /* methods receive the receiver as argument 0 (self) */
+    switch ((int)argv[0]->type) {
+    case VAL_MODULE: {
         /* The value already points at the module instance imported by this runtime */
         const ti_module_instance_t *instance = argv[0]->module_val;
 
@@ -505,13 +508,11 @@ value_t *eval_method_call(ti_runtime_t *rt, context_t *ctx, ast_t *node)
 
         /* A module is not an object: its functions receive only the written arguments */
         with_self = false;
-    } else {
-        /* Only handles have methods, and an empty handle ('handle h;') has no type to look in */
-        if (argv[0]->type != VAL_HANDLE) {
-            ti_raise(rt, TI_ERR_TYPE_MISMATCH, node->line, "Cannot call method '%s' on %s",
-                     method_name, val_type_to_str(argv[0]->type));
-            goto out;
-        }
+        break;
+    }
+
+    case VAL_HANDLE: {
+        /* An empty handle ('handle h;') has no type to look in */
         const ti_handle_type_t *htype = val_handle_type(argv[0]);
         if (htype == NULL) {
             ti_raise(rt, TI_ERR_TYPE_MISMATCH, node->line, "Cannot call method '%s' on an empty handle", method_name);
@@ -522,9 +523,25 @@ value_t *eval_method_call(ti_runtime_t *rt, context_t *ctx, ast_t *node)
             ti_raise(rt, TI_ERR_UNDEFINED, node->line, "Handle %s has no method '%s'", htype->name, method_name);
             goto out;
         }
+        break;
     }
 
-    /* A native function (module or handle) is described as a function_t once, here; a method's params
+    case VAL_LIST:
+        method = ti_runtime_builtin_list_find_method(method_name);
+        break;
+
+    default:
+        break;
+    }
+
+    /* A value type without this method (module and handle raised their own error above) */
+    if (method == NULL && func == NULL) {
+        ti_raise(rt, TI_ERR_TYPE_MISMATCH, node->line, "Cannot call method '%s' on %s",
+                 method_name, val_type_to_str(argv[0]->type));
+        goto out;
+    }
+
+    /* A native function (module, handle or value type) is described as a function_t once, here; a method's params
      * include self at index 0, a module function's start at the first written argument */
     if (method != NULL) {
         builtin = (function_t){
