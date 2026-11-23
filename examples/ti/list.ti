@@ -1,2 +1,172 @@
-list int a = [1,2,3];
-print(a[0]);
+// List methods: l.len(), l.push(item), l.pop(), l.remove(index), l.clear()
+// Run: ./ti.out examples/ti/list.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- len --------------------
+list int a = [1, 2, 3];
+check("len of a literal", a.len() == 3);
+
+list int empty;
+check("len of an empty list", empty.len() == 0);
+
+list int sized[5];
+check("a sized list starts with default elements", to_string(sized) == "[0,0,0,0,0]" && sized.len() == 5);
+
+// -------------------- push --------------------
+a.push(4);
+check("push appends at the end", to_string(a) == "[1,2,3,4]");
+
+empty.push(7);
+check("push into an empty list", to_string(empty) == "[7]");
+
+sized.push(9);
+check("push after the default elements of a sized list", sized.len() == 6 && sized[5] == 9);
+
+// -------------------- pop --------------------
+int last = a.pop();
+check("pop returns the last element", last == 4);
+check("pop shortens the list", to_string(a) == "[1,2,3]");
+
+// -------------------- remove --------------------
+list int r = [10, 20, 30, 40, 50];
+r.remove(1);
+check("remove in the middle shifts left", to_string(r) == "[10,30,40,50]");
+r.remove(0);
+check("remove the first element", to_string(r) == "[30,40,50]");
+r.remove(2);
+check("remove the last element", to_string(r) == "[30,40]");
+r.remove(1);
+r.remove(0);
+check("remove the only element", r.len() == 0);
+r.push(1);
+check("push after removing everything", to_string(r) == "[1]");
+
+// -------------------- clear --------------------
+list int c = [1, 2, 3];
+c.clear();
+check("clear empties the list", c.len() == 0);
+c.clear();
+check("clear on an empty list", c.len() == 0);
+c.push(5);
+check("push after clear", to_string(c) == "[5]");
+
+// -------------------- Methods inside expressions --------------------
+list int e = [4, 5, 6];
+check("method inside arithmetic", e.len() + 1 == 4);
+check("method inside an index", e[e.len() - 1] == 6);
+
+int sum = 0;
+while (e.len() > 0) {
+    sum += e.pop();
+}
+check("method in a while condition", sum == 15 && e.len() == 0);
+
+list int make_list() {
+    list int result = [1, 2];
+    return result;
+}
+check("method on a function result", make_list().len() == 2);
+
+// -------------------- Element types --------------------
+list string s = ["a", "b", "c"];
+s.remove(1);
+check("string: remove shifts left", s[0] == "a" && s[1] == "c");
+string popped = s.pop();
+check("string: pop returns the text", popped == "c");
+s.push("z");
+check("string: push after pop", s[1] == "z");
+s.clear();
+check("string: clear", s.len() == 0);
+
+list float f = [1.5];
+f.push(2.5);
+float top = f.pop();
+check("float: push and pop", top == 2.5 && f.len() == 1);
+
+list bool flags = [true];
+flags.push(false);
+check("bool: push", flags[1] == false && flags.len() == 2);
+
+list dict d;
+d.push({"k": 1});
+check("dict: push", d[0]["k"] == 1);
+d.remove(0);
+check("dict: remove", d.len() == 0);
+
+// -------------------- Sharing --------------------
+list int original = [1];
+list int alias = original;
+alias.push(2);
+check("an alias shares the same list", original.len() == 2);
+
+void add_one(list int target) {
+    target.push(1);
+}
+list int argument;
+add_one(argument);
+check("a function parameter shares the same list", argument.len() == 1);
+
+// -------------------- Nested lists --------------------
+list list nested;
+list int inner = [1];
+nested.push(inner);
+inner.push(2);
+check("push deep copies a container", nested[0].len() == 1);
+
+nested[0].push(7);
+check("a method on an element writes into it", nested[0].len() == 2 && nested[0][1] == 7);
+check("the pushed source is not affected", inner.len() == 2 && inner[1] == 2);
+
+nested.push(nested);
+check("push a list into itself takes a copy", nested.len() == 2 && nested[1].len() == 1);
+nested.clear();
+check("clear a nested list", nested.len() == 0);
+
+// -------------------- Null elements --------------------
+list int nulls = [1, 2];
+nulls[0] = null;
+nulls.remove(0);
+check("remove a null element", nulls.len() == 1 && nulls[0] == 2);
+nulls[0] = null;
+check("pop returns a null element", nulls.pop() == null);
+
+// -------------------- Full list --------------------
+list int many;
+int i = 0;
+while (i < 1024) {
+    many.push(i);
+    i += 1;
+}
+check("push up to the 1024 limit", many.len() == 1024 && many[1023] == 1023);
+many.remove(0);
+check("remove shifts a full list", many.len() == 1023 && many[0] == 1);
+while (many.len() > 0) {
+    many.remove(0);
+}
+check("remove every element from the front", many.len() == 0);
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
+
+// -------------------- Errors --------------------
+// Each line stops the script with the error on its right. Uncomment one to try it.
+// list int x; x.pop();             // list.pop: cannot pop from list of size 0: index out of range
+// list int x = [1]; x.remove(1);   // list.remove: cannot remove index 1 of list of size 1: index out of range
+// list int x = [1]; x.remove(-1);  // list.remove: cannot remove index -1 of list of size 1: index out of range
+// list int x; x.push("a");         // list.push: expected int, but got string
+// list int x; x.push(null);        // list.push: expected int, but got null
+// list int x; x.remove("0");       // Function 'remove' parameter 2 ('index') expected type int, but got string
+// list int x; x.push();            // Function 'push' expects 2 argument(s), but received 1
+// list int x; x.nope();            // Cannot call method 'nope' on list
