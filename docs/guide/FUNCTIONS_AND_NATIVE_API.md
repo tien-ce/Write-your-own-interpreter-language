@@ -100,9 +100,12 @@ void my_topic_register(void)
 | `ti_runtime_builtin_convert.c` | `to_string`, `to_int`, `to_float`, `to_bool` |
 | `ti_runtime_builtin_bytes.c` | `bytes_to_string`, `string_to_bytes` |
 | `ti_runtime_builtin_math.c` | `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `pi`, `floor`, `ceil`, `round`, `abs`, `min`, `max` |
+| `ti_runtime_builtin_list.c` | List methods `len`, `push`, `pop`, `remove`, `clear` (not global functions: no `_register()`, see below) |
 | `ti_runtime_builtin_text.c/.h` | Internal text/JSON formatter shared by the topic files (not public API) |
 
 To add a core topic: create `ti_runtime_builtin_<topic>.c` with its own table, declare `ti_runtime_builtin_<topic>_register()` in `include/ti_runtime_builtin.h`, and call it from `ti_register_core_builtins()`. Core built-ins must work on every host, so anything that needs the OS or hardware belongs in the host layer instead (for the CLI: `cli/builtin/`).
+
+To add methods to a value type (`value.name(...)`): create `ti_runtime_builtin_<type>.c` with a `static const ti_builtin_def_t` table whose rows take the receiver as parameter 0 (`param_count` includes it), export only `ti_runtime_builtin_<type>_find_method(name)` from `include/ti_runtime_builtin.h`, and add one `case VAL_<TYPE>:` calling it in the `switch` of `eval_method_call`. Do not call `ti_register_builtin_table` for it. A native raises with `ti_raise_error`; the `val_<type>_*` layer only returns `ti_status_t`.
 
 ### 3.3 Parameter Tables Are `const`
 `params` is `const param_t *` everywhere (`register_builtin_function`, `ti_builtin_def_t.params`, `function_t.params`), and `param_t.name` is `const char *`. Declare every table `static const`:

@@ -25,8 +25,14 @@ bool is_active = true;
 
   list dict stations[station_count];   // station_count empty dicts (sized declaration, list only)
   list int zeros[4];                   // [0, 0, 0, 0]
+
+  numbers.len();                       // 4
+  numbers.push(5);                     // append a copy
+  int last = numbers.pop();            // remove and return the last element
+  numbers.remove(0);                   // remove by index, later elements move left
+  numbers.clear();                     // remove every element
   ```
-  A sized declaration fills the list with default values (`0`, `0.0`, `false`, `""`, `{}`); the size is an `int` expression `0..1024`, and no `= ...` may follow. Details: [Types & Values](TYPES_AND_VALUES.md), section 2.2.
+  A sized declaration fills the list with default values (`0`, `0.0`, `false`, `""`, `{}`); the size is an `int` expression `0..1024`, and no `= ...` may follow. List methods change the list itself, so every name sharing it sees the change. Details: [Types & Values](TYPES_AND_VALUES.md), section 2.2.
 * **Dictionaries (`dict`)**:
   ```c
   dict config = {"host": "localhost", "port": 8080};

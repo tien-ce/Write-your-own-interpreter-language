@@ -70,6 +70,34 @@ while (true) {
 
 Also allowed as a `for` init (`for (list int l[4]; ...; ...)`). The element storage is allocated once for all `size` elements.
 
+#### List methods
+```c
+list int l = [1, 2, 3];
+
+int n = l.len();       // 3
+l.push(4);             // [1,2,3,4]
+int last = l.pop();    // 4, l is [1,2,3]
+l.remove(0);           // [2,3]
+l.clear();             // []
+
+int tail = nested[0][nested[0].len() - 1];   // methods work on any expression and inside expressions
+```
+| Method | Returns | Effect | Errors |
+| :--- | :--- | :--- | :--- |
+| `l.len()` | `int` | Number of elements | None |
+| `l.push(item)` | void | Appends a copy of `item` | Not the element type (`null` included): `TI_ERR_TYPE_MISMATCH`. Above 1024 elements or 4 container levels: `TI_ERR_LIMIT_EXCEEDED` |
+| `l.pop()` | the element | Removes the last element and returns it (a `null` element returns `null`) | Empty list: `TI_ERR_INDEX_OUT_OF_RANGE` |
+| `l.remove(index)` | void | Removes the element at `index`, later elements move one slot left | `index` outside `0..len-1`: `TI_ERR_INDEX_OUT_OF_RANGE` (no negative indexes). Not an `int`: `TI_ERR_TYPE_MISMATCH` |
+| `l.clear()` | void | Removes every element, keeps the allocated slots | None |
+
+* **Methods change the list itself.** Every name sharing it sees the change (`list int b = a; b.push(1);` changes `a`), and so does a caller whose list was passed as an argument. `nested[0].push(7)` writes into the element.
+* **`push` stores a copy of a list or dict** (2.5): after `n.push(a)`, changing `a` does not change `n[0]`. `n.push(n)` stores a snapshot.
+* `remove` is O(n) because it moves the later elements. It and `clear` never allocate, and neither shrinks the capacity.
+* An unknown method is `TI_ERR_TYPE_MISMATCH` (`Cannot call method 'nope' on list`). The argument count in errors includes the list itself: `l.push()` reports `expects 2 argument(s), but received 1`.
+* Runnable cases and the common errors: `examples/ti/list.ti`.
+
+**C side.** The table `s_list_methods` and the natives `list_method_*` are static in `src/ti_runtime_builtin_list.c`; only `ti_runtime_builtin_list_find_method(name)` is exported. `eval_method_call` calls it from its `case VAL_LIST:`. The methods are not global functions, so scripts can still name a function `len` or `remove`. Each native receives the list as `argv[0]` and calls the matching `val_list_*` function (4.1). To give another value type methods: add its own table and `ti_runtime_builtin_<type>_find_method`, then one `case` in the `switch` of `eval_method_call`.
+
 ### 2.3 Dictionaries (`dict`)
 Dictionaries store key-value pairs where keys are always strings:
 ```c
@@ -122,7 +150,7 @@ Scalars (`int`, `float`, `bool`) and `string` are **always copied**: changing on
 
 | Operation | Container is | Example |
 | :--- | :--- | :--- |
-| Store into a container: list or dict literal, `l[i] = v`, `d["k"] = v`, `s[0]["k"] = v` | **copied** (deep, the whole tree) | `l[0] = cfg;` then changing `cfg` does not change `l[0]` |
+| Store into a container: list or dict literal, `l[i] = v`, `l.push(v)`, `d["k"] = v`, `s[0]["k"] = v` | **copied** (deep, the whole tree) | `l[0] = cfg;` then changing `cfg` does not change `l[0]` |
 | Declare from another: `dict q = p;` | **shared** | `q["n"] = 2;` changes `p` too |
 | Plain assignment: `q = p;` | **shared** | same as above |
 | Pass as an argument: `f(p)` | **shared** | the function can change the caller's container |
@@ -132,7 +160,7 @@ Scalars (`int`, `float`, `bool`) and `string` are **always copied**: changing on
 
 So the rule is: **putting a container *into* another one copies it; every other way of handing it around shares it.** A write always lands in the container you reached, never in a copy, and what you write in is a copy.
 
-**Putting a container into another container stores a deep copy** (a snapshot of the whole tree). This happens in a list or dict literal, in `list[i] = value` and in `dict[key] = value`. Changing the original afterwards does not change the copy:
+**Putting a container into another container stores a deep copy** (a snapshot of the whole tree). This happens in a list or dict literal, in `list[i] = value`, in `list.push(value)` and in `dict[key] = value`. Changing the original afterwards does not change the copy:
 ```c
 dict a = {"key": "vala"};
 list dict ld = [a];        // ld[0] is a copy of a
@@ -406,6 +434,12 @@ if (st == TI_OK) {
     printf("First element: %d\n", elem->int_val);
     val_free(elem); // Free the retrieved copy when done
 }
+
+/* Remove one element: frees its payload and moves the later elements left (never allocates) */
+val_list_remove(list, 0);    // TI_OK, TI_ERR_INDEX_OUT_OF_RANGE, TI_ERR_INVALID_ARG
+
+/* Remove every element: frees their payloads and keeps the capacity */
+val_list_clear(list);        // TI_OK, TI_ERR_INVALID_ARG
 
 return list_val; // Return list to script
 ```
