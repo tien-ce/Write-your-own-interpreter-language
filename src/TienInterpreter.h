@@ -213,9 +213,9 @@ ti_status_t ti_wait(ti_handle_t handle, uint32_t ms);
 
 /**
  * @brief Block a native until another thread sets *is_done, while staying responsive like ti_wait.
- * Queued events and ti_call callbacks keep running during the wait. The producer thread must write
- * its result, then set the flag with release ordering, then call ti_give:
- *   result = ...; __atomic_store_n(&done, true, __ATOMIC_RELEASE); ti_give(handle);
+ * Queued events and ti_call callbacks keep running during the wait. The producer thread writes
+ * its result, then calls ti_signal_flag:
+ *   result = ...; ti_signal_flag(handle, &done);
  * The flag and any result buffer must stay valid until the producer is finished with them, also
  * after a timeout or a stop (never on the native's stack unless the I/O is cancelled first).
  * Must only be called from a native function executing on this runtime.
@@ -226,6 +226,18 @@ ti_status_t ti_wait(ti_handle_t handle, uint32_t ms);
  *         TI_ERR_INVALID_ARG (is_done is NULL) or TI_ERR_STALE_HANDLE.
  */
 ti_status_t ti_wait_flag(ti_handle_t handle, bool *is_done, uint32_t timeout_ms);
+
+/**
+ * @brief Producer side of ti_wait_flag: set *is_done with release ordering, then wake the waiter.
+ * The result data written before this call is visible to the waiter once it sees the flag.
+ * The waiter may return as soon as the flag is set, so *is_done is never touched afterwards;
+ * the wake uses only the handle value. Safe to call from any task/thread, but not from ISR.
+ * @param handle Runtime handle of the waiting native.
+ * @param is_done Completion flag passed to ti_wait_flag.
+ * @return TI_OK, TI_ERR_INVALID_ARG (is_done is NULL), or TI_ERR_STALE_HANDLE if the runtime is
+ *         already gone (the flag is still set; harmless when the waiter has already returned).
+ */
+ti_status_t ti_signal_flag(ti_handle_t handle, bool *is_done);
 
 /**
  * @brief Wake a native blocked in ti_wait_flag (or ti_wait) so it re-checks its flag now.

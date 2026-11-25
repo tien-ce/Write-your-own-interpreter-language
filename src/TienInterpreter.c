@@ -212,6 +212,20 @@ ti_status_t ti_give(ti_handle_t handle)
     return ti_runtime_give(handle);
 }
 
+/* Set a ti_wait_flag flag with release ordering, then wake the waiting native */
+ti_status_t ti_signal_flag(ti_handle_t handle, bool *is_done)
+{
+    if (is_done == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+
+    /* Release pairs with the waiter's acquire load, so the result written before is visible */
+    __atomic_store_n(is_done, true, __ATOMIC_RELEASE);
+
+    /* The waiter may already have returned: from here only the handle value is used */
+    return ti_runtime_give(handle);
+}
+
 /* Call a script function synchronously from outside the script's execution context */
 ti_status_t ti_call(ti_handle_t handle, const value_t *func, value_t **args, int argc,
                     value_t **result, uint32_t timeout_ms)
