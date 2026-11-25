@@ -530,6 +530,10 @@ value_t *eval_method_call(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         method = ti_runtime_builtin_list_find_method(method_name);
         break;
 
+    case VAL_DICT:
+        method = ti_runtime_builtin_dict_find_method(method_name);
+        break;
+
     default:
         break;
     }

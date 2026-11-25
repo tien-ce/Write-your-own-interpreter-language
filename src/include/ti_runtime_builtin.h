@@ -37,6 +37,14 @@ void ti_runtime_builtin_math_register(void);
  */
 const ti_builtin_def_t *ti_runtime_builtin_list_find_method(const char *name);
 
+/**
+ * @brief Find a dict method by name, called from a script as d.name(...).
+ * @param name Method name.
+ * @return The method's row (static, receives the dict as argument 0), or NULL if dicts have no
+ *         method with that name.
+ */
+const ti_builtin_def_t *ti_runtime_builtin_dict_find_method(const char *name);
+
 #ifdef __cplusplus
 }
 #endif

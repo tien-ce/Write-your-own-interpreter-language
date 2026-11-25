@@ -73,6 +73,21 @@ ti_status_t val_dict_remove(dict_t *dict, const char *key);
 bool val_dict_has_key(dict_t *dict, const char *key);
 
 /**
+ * @brief Get the number of entries in the dictionary (walks every entry: O(n)).
+ * @param dict Dictionary reference object.
+ * @return Entry count (0 if dict is NULL).
+ */
+int val_dict_count(dict_t *dict);
+
+/**
+ * @brief Remove every entry of the dictionary and free their values.
+ * An empty map is allocated first, so on failure the dictionary is unchanged.
+ * @param dict Dictionary reference object.
+ * @return TI_OK, TI_ERR_NO_MEMORY (the dictionary was not cleared) or TI_ERR_INVALID_ARG.
+ */
+ti_status_t val_dict_clear(dict_t *dict);
+
+/**
  * @brief User Callback function signature for dictionary iteration.
  * @param key String identifier of the current entry.
  * @param value Pointer to the strongly-typed value object.

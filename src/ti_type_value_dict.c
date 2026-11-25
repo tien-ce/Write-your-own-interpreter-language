@@ -3,6 +3,8 @@
 #include "include/tracked_memory.h"
 #include <stdlib.h>
 
+/* Number of hash buckets of a new or cleared dictionary */
+#define DICT_INITIAL_CAPACITY 16
 
 /* Internal callback triggered by chashmap to safely free a dictionary payload. */
 static void dict_payload_free_cb(void *payload, void *user_data)
@@ -24,7 +26,7 @@ dict_t *dict_create(void)
     }
     new_dict->refcount = 1;
     /* No free context; NULL allocators: chashmap falls back to calloc/free */
-    new_dict->map = chashmap_create(16, dict_payload_free_cb, NULL, NULL, NULL);
+    new_dict->map = chashmap_create(DICT_INITIAL_CAPACITY, dict_payload_free_cb, NULL, NULL, NULL);
     if (new_dict->map == NULL) {
         tracked_free(NULL, new_dict);
         return NULL;
@@ -199,4 +201,49 @@ void val_dict_foreach(dict_t *dict, dict_foreach_cb user_callback, void *user_co
 
     /* Execute traversal via underlying hashmap iteration interface */
     chashmap_foreach(dict->map, dict_callback, &ctx);
+}
+
+/**
+ * @brief Count one entry during val_dict_count.
+ * @param key Entry key (unused).
+ * @param value Entry value (unused).
+ * @param user_context Pointer to the int counter.
+ * @return true to continue the traversal.
+ */
+static bool dict_count_cb(const char *key, value_t *value, void *user_context)
+{
+    (void)key;
+    (void)value;
+    (*(int *)user_context)++;
+    return true;
+}
+
+/* Get the number of entries in the dictionary */
+int val_dict_count(dict_t *dict)
+{
+    int count = 0;
+
+    /* The map exposes no size, so walk its entries (a NULL dict leaves count at 0) */
+    val_dict_foreach(dict, dict_count_cb, &count);
+    return count;
+}
+
+/* Remove every entry by replacing the map with an empty one */
+ti_status_t val_dict_clear(dict_t *dict)
+{
+    if (dict == NULL || dict->map == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+
+    /* Create the empty map first, so a failure leaves the dictionary unchanged */
+    chashmap_t *empty = chashmap_create(DICT_INITIAL_CAPACITY, dict_payload_free_cb, NULL, NULL, NULL);
+    if (empty == NULL) {
+        return TI_ERR_NO_MEMORY;
+    }
+
+    /* Swap before destroying, so the dictionary is already valid while the old values are freed */
+    chashmap_t *old = dict->map;
+    dict->map = empty;
+    chashmap_destroy(old);
+    return TI_OK;
 }
