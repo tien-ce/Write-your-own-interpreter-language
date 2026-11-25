@@ -237,7 +237,7 @@ A `FUNC_TI` borrows `name`, `def` and the parameter names from the AST. This is 
 4. Single cleanup point: frees every evaluated argument with `val_free` and `argv` with `tracked_free(&rt->alloc_list, argv)`.
 5. Returns the resulting `value_t *` (or `NULL` after an error).
 
-`eval_method_call` (`obj.f(args)`) resolves `f` from the receiver instead, with one `switch` on the receiver's type: `VAL_MODULE` looks in a native module's table or a script module's namespace (`ti_namespace_find_function`) and drops the receiver; `VAL_HANDLE` looks in the handle type's methods; `VAL_LIST` calls `ti_runtime_builtin_list_find_method` and `VAL_DICT` calls `ti_runtime_builtin_dict_find_method`. Handle, list and dict methods receive the receiver as argument 0 (self). A type with no such method raises `Cannot call method 'f' on <type>` (`TI_ERR_TYPE_MISMATCH`). Every kind ends in the same single `run_function` call.
+`eval_method_call` (`obj.f(args)`) resolves `f` from the receiver instead, with one `switch` on the receiver's type: `VAL_MODULE` looks in a native module's table or a script module's namespace (`ti_namespace_find_function`) and drops the receiver; `VAL_HANDLE` looks in the handle type's methods; `VAL_LIST` calls `ti_runtime_builtin_list_find_method`, `VAL_DICT` calls `ti_runtime_builtin_dict_find_method`, `VAL_STRING` calls `ti_runtime_builtin_string_find_method` and `VAL_BYTES` calls `ti_runtime_builtin_bytes_find_method`. Handle, list, dict, string and bytes methods receive the receiver as argument 0 (self). A type with no such method raises `Cannot call method 'f' on <type>` (`TI_ERR_TYPE_MISMATCH`). Every kind ends in the same single `run_function` call.
 
 ### 5.6. `run_function` (Gatekeeper: Type & Count Validation)
 - Signature:

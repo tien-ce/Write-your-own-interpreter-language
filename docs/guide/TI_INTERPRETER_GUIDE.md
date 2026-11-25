@@ -15,6 +15,18 @@ float b = 3.14;
 string name = "ESP32";
 bool is_active = true;
 ```
+* **String methods** return a new value; the string itself never changes. Lengths and indexes count **bytes** (UTF-8 `é` is 2):
+  ```c
+  string line = "  speed = 120  ";
+  line.len();                          // 15
+  line.trim();                         // "speed = 120"
+  int eq = line.find("=");             // 8, -1 when missing
+  line.sub(0, eq);                     // "  speed ": bytes [0, 8), the '=' at 8 is not included
+  string csv = "a,,b";
+  list string parts = csv.split(",");  // ["a","","b"]: empty parts are kept
+  bytes tx = line.to_bytes();          // same as string_to_bytes(line)
+  ```
+  `sub(from, to)` ends **before** `to`, like Python `s[a:b]` and JavaScript `substring(a, b)`. The receiver is a variable, a subscript or a call (`line.trim().len()` chains); a literal is not (`"a".len()` is a parser error). Details: [Types & Values](TYPES_AND_VALUES.md), section 2.1.
 
 ### 1.2 Collections (List & Dict)
 * **Homogeneous Lists (`list <type>`)**:
@@ -46,6 +58,18 @@ bool is_active = true;
   config.clear();                      // remove every entry
   ```
   Dict methods change the dict itself, so every name sharing it sees the change. Details: [Types & Values](TYPES_AND_VALUES.md), section 2.3.
+* **Bytes (`bytes`)**: raw binary data, each element `0..255`, at most 4096 bytes. Always shared, even when put in a list or dict.
+  ```c
+  bytes frame = x"01 03 00 0A";
+  int code = frame[1];                 // 3
+  frame.push(0xFF);                    // append one byte (0..255)
+  frame.append(x"0D 0A");              // append another bytes (may be frame itself)
+  bytes header = frame.sub(0, 2);      // new bytes [0, 2): byte 2 is not included
+  string text = header.to_text();      // bytes as characters, same as bytes_to_string
+  frame.len();                         // 7
+  frame.clear();                       // empty
+  ```
+  `push`, `append` and `clear` change the bytes itself; `to_string(frame)` gives hex text. Details: [Types & Values](TYPES_AND_VALUES.md), section 2.10.
 * **Nesting and JSON**: lists and dicts can hold each other (`list dict`, `list list`, a dict value that is a list), up to 4 levels. Subscripts chain for reading and writing: `stations[0]["name"]`, `grid[1][0] = 5;`. **Putting a container into another one stores a copy**; a variable, an assignment, an argument, a return value or `x[i]` **shares** it, so `stations[0]["name"] = "x";` changes `stations`. `to_string` turns them into JSON:
   ```c
   list dict stations = [{"name": "tien"}];
@@ -191,7 +215,7 @@ The interpreter comes with several standard built-in functions:
   | `min(x, y)`, `max(x, y)` | same type as the arguments | both arguments must be the same type: `min(1, 2.0)` is an error, write `min(to_float(1), 2.0)` |
 
   A result that is not a finite number (`sqrt(-1)`, `log(0)`, `pow(0, -1)`, an overflow) raises `TI_ERR_VALUE_OUT_OF_RANGE`, so a script never holds NaN or infinity. `floor`/`ceil`/`round` raise the same error when the value does not fit an `int`. Math runs in 32-bit `float`, so an `int` above 2^24 can lose low digits when mixed into a float function. These names are reserved: a script cannot define its own function called `min`, `max`, `abs`, `round`, ...
-* `bytes_to_string(bytes)`, `string_to_bytes(string)`: Raw conversion for binary links such as a serial port, so a native only has to return `bytes`. `bytes_to_string` copies the bytes into a string as characters (the bytes are not changed, only read differently); a `0x00` stays in the buffer, but string functions such as `print` and `==` stop at it, so `bytes_to_string(x"48 49 00 5A")` reads as `"HI"`. Copying that string into a variable also keeps only the text before the `0x00`. `string_to_bytes` copies the characters without the terminator (at most 4096). Note that `to_string(bytes)` is different: it gives the **hex** text (`"4142"`) for logging.
+* `bytes_to_string(bytes)`, `string_to_bytes(string)`: Raw conversion for binary links such as a serial port, so a native only has to return `bytes`. `bytes_to_string` copies the bytes into a string as characters (the bytes are not changed, only read differently); a `0x00` stays in the buffer, but string functions such as `print` and `==` stop at it, so `bytes_to_string(x"48 49 00 5A")` reads as `"HI"`. Copying that string into a variable also keeps only the text before the `0x00`. `string_to_bytes` copies the characters without the terminator (at most 4096). Note that `to_string(bytes)` is different: it gives the **hex** text (`"4142"`) for logging. The methods `b.to_text()` and `s.to_bytes()` do the same conversions.
 * `delay(ms)`: Pauses execution for `ms` milliseconds. Queued events and synchronous callbacks run immediately during the pause, then the delay continues for the remaining time; only a stop request ends it early.
 * `register_event(handler)`: Registers a script function as an asynchronous event handler (fire and forget).
 * `register_callback(handler)`: Registers a script function as a synchronous handler that a native driver calls and gets an answer from.

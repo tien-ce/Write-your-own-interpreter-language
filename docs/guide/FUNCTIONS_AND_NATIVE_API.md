@@ -98,10 +98,11 @@ void my_topic_register(void)
 | File | Functions |
 | :--- | :--- |
 | `ti_runtime_builtin_convert.c` | `to_string`, `to_int`, `to_float`, `to_bool` |
-| `ti_runtime_builtin_bytes.c` | `bytes_to_string`, `string_to_bytes` |
+| `ti_runtime_builtin_bytes.c` | Global converters `bytes_to_string`, `string_to_bytes`, and the bytes methods `len`, `push`, `append`, `sub`, `clear`, `to_text` (same scheme as the list methods; `to_text` reuses the `bytes_to_string` native) |
 | `ti_runtime_builtin_math.c` | `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `pi`, `floor`, `ceil`, `round`, `abs`, `min`, `max` |
 | `ti_runtime_builtin_list.c` | List methods `len`, `push`, `pop`, `remove`, `clear` (not global functions: no `_register()`, see below) |
 | `ti_runtime_builtin_dict.c` | Dict methods `len`, `has`, `keys`, `remove`, `clear` (same scheme as the list methods) |
+| `ti_runtime_builtin_string.c` | String methods `len`, `trim`, `find`, `sub`, `split`, `to_bytes` (same scheme; they return new values, the string never changes) |
 | `ti_runtime_builtin_text.c/.h` | Internal text/JSON formatter shared by the topic files (not public API) |
 
 To add a core topic: create `ti_runtime_builtin_<topic>.c` with its own table, declare `ti_runtime_builtin_<topic>_register()` in `include/ti_runtime_builtin.h`, and call it from `ti_register_core_builtins()`. Core built-ins must work on every host, so anything that needs the OS or hardware belongs in the host layer instead (for the CLI: `cli/builtin/`).

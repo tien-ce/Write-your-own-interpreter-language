@@ -89,7 +89,7 @@ Rules:
 * To return several fields use a `dict`, a `list` or `bytes`. Do **not** use this to report failure (no `{"ok": false, "code": 3}`): use an error (section 4) so the script cannot forget to check.
 * Returning `NULL` means **"I failed"**, and only after `ti_raise_error` (section 4.1). Never return `NULL` without raising: the runtime has no error to report.
 
-**Binary links (serial, Modbus...):** return the received frame as one `bytes` value (`val_new_bytes(buf, len)`) instead of writing a native per data type. The script then converts it with its own tools: `b[i]` and slices for fields, `bytes_to_string(b)` for text, `to_string(b)` for a hex dump, and `string_to_bytes(s)` / `x"..."` for the frame to send back.
+**Binary links (serial, Modbus...):** return the received frame as one `bytes` value (`val_new_bytes(buf, len)`) instead of writing a native per data type. The script then converts it with its own tools: `b[i]` and `b.sub(from, to)` for fields, `b.to_text()` (or `bytes_to_string(b)`) for text, `to_string(b)` for a hex dump, and `x"..."`, `b.push(byte)`, `b.append(other)` or `s.to_bytes()` (or `string_to_bytes(s)`) to build the frame to send back.
 
 For the full list of constructors and the list/dict/bytes helpers see [Types, Values & Memory Ownership](TYPES_AND_VALUES.md).
 
