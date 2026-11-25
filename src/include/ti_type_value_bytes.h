@@ -112,7 +112,8 @@ ti_status_t val_bytes_push(bytes_t *bytes, int byte);
 /**
  * @brief Append a block of bytes, growing the buffer if needed.
  * @param bytes Bytes object.
- * @param src Data to append (may be NULL only when length is 0).
+ * @param src Data to append (may be NULL only when length is 0). It may point into bytes itself
+ *            (appending a buffer to itself): the range is re-read after the buffer grows.
  * @param length Number of bytes to append.
  * @return TI_OK, TI_ERR_LIMIT_EXCEEDED, TI_ERR_NO_MEMORY or TI_ERR_INVALID_ARG.
  */
@@ -146,6 +147,13 @@ ti_status_t val_bytes_slice(const bytes_t *bytes, int from, int to, value_t **ou
  * @return TI_OK, TI_ERR_LIMIT_EXCEEDED, TI_ERR_NO_MEMORY or TI_ERR_INVALID_ARG.
  */
 ti_status_t val_bytes_concat(const bytes_t *left, const bytes_t *right, value_t **out);
+
+/**
+ * @brief Remove every byte and keep the allocated capacity (never allocates).
+ * @param bytes Bytes object; every value sharing it sees the empty buffer.
+ * @return TI_OK or TI_ERR_INVALID_ARG.
+ */
+ti_status_t val_bytes_clear(bytes_t *bytes);
 
 /**
  * @brief Compare two buffers for equal length and content.

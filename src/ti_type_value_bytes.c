@@ -313,12 +313,21 @@ ti_status_t val_bytes_append(bytes_t *bytes, const uint8_t *src, int length)
         return TI_ERR_LIMIT_EXCEEDED;
     }
 
+    /* src may point into this buffer (b.append(b)): keep its offset, because the growth may move the block */
+    uintptr_t start = (uintptr_t)bytes->data;
+    uintptr_t at = (uintptr_t)src;
+    bool is_inside = bytes->data != NULL && at >= start && at < start + (uintptr_t)bytes->length;
+    size_t offset = is_inside ? (size_t)(at - start) : 0;
+
     ti_status_t status = bytes_reserve(bytes, bytes->length + length);
     if (status != TI_OK) {
         return status;
     }
+    if (is_inside) {
+        src = bytes->data + offset;
+    }
 
-    /* Copy after the current end, then extend the length */
+    /* Copy after the current end, then extend the length (the source range ends before it) */
     memcpy(bytes->data + bytes->length, src, (size_t)length);
     bytes->length += length;
     return TI_OK;
@@ -391,6 +400,18 @@ ti_status_t val_bytes_concat(const bytes_t *left, const bytes_t *right, value_t 
         memcpy(data + left->length, right->data, (size_t)right->length);
     }
     *out = val;
+    return TI_OK;
+}
+
+/* Remove every byte and keep the allocated capacity */
+ti_status_t val_bytes_clear(bytes_t *bytes)
+{
+    if (bytes == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+
+    /* Bytes hold no owned values, so dropping the length is enough; the block is reused by later pushes */
+    bytes->length = 0;
     return TI_OK;
 }
 

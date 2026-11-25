@@ -45,6 +45,22 @@ const ti_builtin_def_t *ti_runtime_builtin_list_find_method(const char *name);
  */
 const ti_builtin_def_t *ti_runtime_builtin_dict_find_method(const char *name);
 
+/**
+ * @brief Find a string method by name, called from a script as s.name(...).
+ * @param name Method name.
+ * @return The method's row (static, receives the string as argument 0), or NULL if strings have
+ *         no method with that name.
+ */
+const ti_builtin_def_t *ti_runtime_builtin_string_find_method(const char *name);
+
+/**
+ * @brief Find a bytes method by name, called from a script as b.name(...).
+ * @param name Method name.
+ * @return The method's row (static, receives the bytes as argument 0), or NULL if bytes have no
+ *         method with that name.
+ */
+const ti_builtin_def_t *ti_runtime_builtin_bytes_find_method(const char *name);
+
 #ifdef __cplusplus
 }
 #endif

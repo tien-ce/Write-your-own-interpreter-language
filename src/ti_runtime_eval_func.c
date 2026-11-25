@@ -534,6 +534,14 @@ value_t *eval_method_call(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         method = ti_runtime_builtin_dict_find_method(method_name);
         break;
 
+    case VAL_STRING:
+        method = ti_runtime_builtin_string_find_method(method_name);
+        break;
+
+    case VAL_BYTES:
+        method = ti_runtime_builtin_bytes_find_method(method_name);
+        break;
+
     default:
         break;
     }
