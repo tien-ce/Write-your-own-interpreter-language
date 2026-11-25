@@ -1,0 +1,149 @@
+// String methods: s.len(), s.trim(), s.find(text), s.sub(from, to), s.split(sep), s.to_bytes()
+// Run: ./ti.out examples/ti/string.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+// Strings never change in place: every method returns a new value.
+// Lengths and indexes count bytes, not UTF-8 characters.
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- len --------------------
+string hello = "hello world";
+check("len of a literal value", hello.len() == 11);
+
+string empty = "";
+check("len of an empty string", empty.len() == 0);
+
+string unset;
+check("len of a string never assigned", unset.len() == 0);
+
+string accent = "café";
+check("len counts bytes (é is 2 bytes)", accent.len() == 5);
+
+// -------------------- trim --------------------
+string padded = "   26.5  ";
+check("trim removes both ends", padded.trim() == "26.5");
+check("trim leaves the receiver unchanged", padded == "   26.5  ");
+
+string inner = "  a b  ";
+check("trim keeps inner spaces", inner.trim() == "a b");
+
+string blank = "    ";
+check("trim of only spaces is empty", blank.trim() == "" && blank.trim().len() == 0);
+
+check("trim of an empty string", empty.trim() == "");
+
+string clean = "abc";
+check("trim without whitespace keeps the text", clean.trim() == "abc");
+
+// -------------------- find --------------------
+check("find returns the start index", hello.find("world") == 6);
+check("find at the start", hello.find("hello") == 0);
+
+string repeat = "abcabc";
+check("find returns the first occurrence", repeat.find("bc") == 1);
+check("find returns -1 when missing", hello.find("xyz") == -1);
+check("find of a longer text is -1", clean.find("abcd") == -1);
+check("find of an empty text is 0", hello.find("") == 0);
+check("find in an empty string is -1", empty.find("a") == -1);
+
+string accent_ok = "café ok";
+check("find counts bytes", accent_ok.find("ok") == 6);
+
+// -------------------- sub --------------------
+// sub(from, to) takes the bytes [from, to): 'to' is not included, like Python s[a:b]
+check("sub of the first word", hello.sub(0, 5) == "hello");
+check("sub of the last word", hello.sub(6, 11) == "world");
+check("sub of the whole string", hello.sub(0, hello.len()) == hello);
+check("sub of one byte", hello.sub(4, 5) == "o");
+check("sub with from == to is empty", hello.sub(3, 3) == "");
+check("sub at the end is empty", hello.sub(11, 11) == "");
+check("sub leaves the receiver unchanged", hello == "hello world");
+
+// -------------------- split --------------------
+string csv = "26.5,30.1,80";
+list string values = csv.split(",");
+check("split into parts", values.len() == 3 && values[0] == "26.5" && values[2] == "80");
+
+string gaps = "a,,b";
+check("split keeps empty parts", to_string(gaps.split(",")) == "[\"a\",\"\",\"b\"]");
+
+string edges = ",a,";
+check("split keeps empty parts at both ends", edges.split(",").len() == 3);
+
+check("split without the sep gives one part", to_string(clean.split(",")) == "[\"abc\"]");
+check("split of an empty string gives one empty part", to_string(empty.split(",")) == "[\"\"]");
+
+string arrows = "k=>v=>w";
+check("split by a sep of several bytes", to_string(arrows.split("=>")) == "[\"k\",\"v\",\"w\"]");
+
+list string parts = csv.split(",");
+parts.push("99");
+check("the split result is a normal list", parts.len() == 4 && parts[3] == "99");
+check("split leaves the receiver unchanged", csv == "26.5,30.1,80");
+
+// -------------------- to_bytes --------------------
+string msg = "MSG";
+bytes raw = msg.to_bytes();
+check("to_bytes copies the characters", to_string(raw) == "4D5347");
+check("to_bytes has no terminator", raw.len() == 3 && raw[0] == 77);
+check("to_bytes gives the same as string_to_bytes", raw == string_to_bytes(msg));
+check("to_text gives the text back", raw.to_text() == msg);
+check("to_bytes of an empty string", empty.to_bytes().len() == 0);
+
+raw[0] = 109;
+check("changing the bytes leaves the string unchanged", msg == "MSG" && raw.to_text() == "mSG");
+
+string big = "";
+while (big.len() < 4096) {
+    big += "abcdefghijklmnop";
+}
+check("to_bytes up to the 4096 limit", big.len() == 4096 && big.to_bytes().len() == 4096);
+
+// -------------------- Methods together --------------------
+// Parse "key = value" lines: find the '=', cut both sides, trim them
+string line = "  speed = 120  ";
+int eq = line.find("=");
+string key = line.sub(0, eq).trim();
+string value = line.sub(eq + 1, line.len()).trim();
+check("find + sub + trim parse a key", key == "speed");
+check("find + sub + trim parse a value", value == "120" && to_int(value) == 120);
+
+// Parse a sensor record: split, then trim every field
+string record = " 1 , 22.5 ,ok ";
+list string fields = record.split(",");
+int count = fields.len();
+for (int i = 0; i < count; i++) {
+    fields[i] = fields[i].trim();
+}
+check("split + trim every field", to_string(fields) == "[\"1\",\"22.5\",\"ok\"]");
+
+check("method inside arithmetic", hello.len() - hello.find(" ") == 6);
+
+string make_text() {
+    return "  made  ";
+}
+check("method on a function result", make_text().trim() == "made");
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
+
+// -------------------- Errors --------------------
+// Each line stops the script with the error on its right. Uncomment one to try it.
+// string s = "abc"; s.sub(-1, 2);  // string.sub: range [-1, 2) is outside string of length 3
+// string s = "abc"; s.sub(2, 1);   // string.sub: range [2, 1) is outside string of length 3
+// string s = "abc"; s.sub(0, 4);   // string.sub: range [0, 4) is outside string of length 3
+// string s = "abc"; s.split("");   // string.split: sep must not be empty
+// string s = "abc"; s.find(1);     // Function 'find' parameter 2 ('text') expected type string, but got int
+// string s = "abc"; s.sub(0);      // Function 'sub' expects 3 argument(s), but received 2
+// string s = "abc"; s.nope();      // Cannot call method 'nope' on string
+// string s = "abcdefghijklmnop"; while (s.len() <= 4096) { s += s; } s.to_bytes();  // string.to_bytes: 8192 byte(s) exceeds the limit of 4096
