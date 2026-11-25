@@ -101,6 +101,7 @@ void my_topic_register(void)
 | `ti_runtime_builtin_bytes.c` | `bytes_to_string`, `string_to_bytes` |
 | `ti_runtime_builtin_math.c` | `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `pi`, `floor`, `ceil`, `round`, `abs`, `min`, `max` |
 | `ti_runtime_builtin_list.c` | List methods `len`, `push`, `pop`, `remove`, `clear` (not global functions: no `_register()`, see below) |
+| `ti_runtime_builtin_dict.c` | Dict methods `len`, `has`, `keys`, `remove`, `clear` (same scheme as the list methods) |
 | `ti_runtime_builtin_text.c/.h` | Internal text/JSON formatter shared by the topic files (not public API) |
 
 To add a core topic: create `ti_runtime_builtin_<topic>.c` with its own table, declare `ti_runtime_builtin_<topic>_register()` in `include/ti_runtime_builtin.h`, and call it from `ti_register_core_builtins()`. Core built-ins must work on every host, so anything that needs the OS or hardware belongs in the host layer instead (for the CLI: `cli/builtin/`).
@@ -236,6 +237,19 @@ if (args[1]->type != VAL_INT && args[1]->type != VAL_STRING) {
 ```
 
 The error ends the script and is reported at the line of the call. Choosing the error kind, when to raise instead of returning a value, and the full contract are in [Native C and TI Scripts: How They Interact](NATIVE_SCRIPT_INTERACTION.md), section 4.
+
+**Out of memory: `ti_native_check_alloc(handle, value, what)`** (`TienInterpreter.h`). It returns `value` unchanged and, when it is `NULL`, raises `TI_ERR_NO_MEMORY` with the message `"<what>: out of memory"`. A native that returns the new value can do it in one line; a void native allocates its result first, so a failure changes nothing:
+```c
+return ti_native_check_alloc(handle, val_new_int(count), "sensor.count");
+
+value_t *result = ti_native_check_alloc(handle, val_new_void(), "dict.remove");
+if (result == NULL) {
+    return NULL;   /* already raised */
+}
+```
+Use it only where `NULL` can only mean out of memory: `val_new_list` also returns `NULL` for an invalid element type, `val_new_func` for a `NULL` function, and `val_copy` for a `NULL` source or an unknown type.
+
+**Evaluator side (internal, not for natives): `ti_check_alloc(rt, node, value, what)`** (`include/ti_runtime.h`, defined next to `ti_raise` in `ti_runtime.c`). Same contract, but it takes the runtime and the AST node, and raises at `node->line` (`node == NULL`: line 0, unknown). Natives never see `rt`, so they use `ti_native_check_alloc`. The `ti_type_value_*.c` layer never raises: it keeps returning `TI_ERR_NO_MEMORY`.
 
 ### 4.5 Pattern 4: Native Objects (`VAL_HANDLE`)
 Wrap a C object that has no TI type (driver config, socket, context struct) in a **handle**. API: `src/include/ti_type_value_handle.h`. Script usage: [Types & Values](TYPES_AND_VALUES.md), section 2.7.

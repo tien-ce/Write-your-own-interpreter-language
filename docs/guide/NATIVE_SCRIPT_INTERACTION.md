@@ -117,6 +117,7 @@ if (slave < 1 || slave > MODBUS_MAX_SLAVE) {
 * Free every temporary you allocated **before** `return NULL` (the interpreter frees only the arguments and values it owns).
 * The message is formatted with `printf` rules into a fixed buffer (`TI_ERROR_MESSAGE_SIZE`) and truncated if longer. Put the function name first so the log is searchable.
 * The error line is the line of the **call in the script**. You do not pass one.
+* For a failed allocation, `ti_native_check_alloc(handle, value, "name")` raises `TI_ERR_NO_MEMORY` (`"name: out of memory"`) when `value` is `NULL` and returns `value`, so `return ti_native_check_alloc(handle, val_new_int(n), "count");` covers both paths. Details: [Functions & Native C Extension API](FUNCTIONS_AND_NATIVE_API.md), section 4.4.
 * Only the **first** error of a run is kept. If you raise twice, the second is ignored.
 
 ### 4.2 Choosing `kind`

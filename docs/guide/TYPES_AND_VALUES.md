@@ -114,6 +114,35 @@ device["status"] = "OK";
 ```
 Overwriting an existing key must keep its type (`device["id"] = "x";` is `TI_ERR_TYPE_MISMATCH`), except that any key may be set to `null`, after which it cannot be set again (2.9).
 
+#### Dict methods
+```c
+dict device = {"id": 101, "name": "Relay_1"};
+
+int n = device.len();                 // 2
+bool known = device.has("name");      // true
+list string names = device.keys();    // ["id","name"] (hash map order)
+device.remove("name");                // {"id":101}
+device.clear();                       // {}
+
+if (device.has("id")) {               // remove only an existing key
+    device.remove("id");
+}
+```
+| Method | Returns | Effect | Errors |
+| :--- | :--- | :--- | :--- |
+| `d.len()` | `int` | Number of entries (walks the map: O(n)) | None |
+| `d.has(key)` | `bool` | Whether the key exists; a key holding `null` exists | `key` not a string: `TI_ERR_TYPE_MISMATCH` |
+| `d.keys()` | `list string` | A new list of every key, in the **hash map's order** (not insertion order) | More than 1024 keys: `TI_ERR_LIMIT_EXCEEDED` (no partial list) |
+| `d.remove(key)` | void | Removes the entry and frees its value | Missing key: `TI_ERR_KEY_NOT_FOUND`, like reading `d["key"]`; check `d.has(key)` first |
+| `d.clear()` | void | Removes every entry | Out of memory: `TI_ERR_NO_MEMORY`, and the dict is unchanged |
+
+* **Methods change the dict itself**, like list methods: `dict b = a; b.clear();` empties `a`, and so does a function that received it. `outer["in"].remove("k")` and `ld[0].clear()` write into the element.
+* The list from `keys()` is independent: changing it never changes the dict.
+* An unknown method is `TI_ERR_TYPE_MISMATCH` (`Cannot call method 'nope' on dict`). The argument count in errors includes the dict itself.
+* Runnable example: `examples/ti/dict.ti`, section 6.
+
+**C side.** `src/ti_runtime_builtin_dict.c` holds the static table `s_dict_methods` and the natives `dict_method_*`, and exports only `ti_runtime_builtin_dict_find_method(name)`, called from `case VAL_DICT:` of `eval_method_call`. `len` uses `val_dict_count` and `clear` uses `val_dict_clear` (4.2). `keys` reserves the list with `val_list_reserve(count)`, then fills it through `val_dict_foreach` with the callback `dict_collect_key_cb`, which only records a failure in `dict_keys_ctx_t.status` and stops the walk; `dict_method_keys` frees the partial list and raises once.
+
 ### 2.4 Nesting Containers
 A list can hold dictionaries or lists, and a dictionary value can be a list or a dictionary:
 ```c
@@ -461,6 +490,16 @@ if (val_dict_get(dict, "ip", &ip_val) == TI_OK) {
     printf("IP is: %s\n", ip_val->string_val);
     val_free(ip_val); // Free the retrieved copy
 }
+
+/* Count the entries: chashmap keeps no size, so this walks every entry (O(n)) */
+int entries = val_dict_count(dict);
+
+/* Remove one entry: frees its value */
+val_dict_remove(dict, "port");   // TI_OK, TI_ERR_KEY_NOT_FOUND, TI_ERR_INVALID_ARG
+
+/* Remove every entry: an empty map is allocated first and swapped in, then the old one is destroyed,
+ * so TI_ERR_NO_MEMORY leaves every entry in place */
+val_dict_clear(dict);            // TI_OK, TI_ERR_NO_MEMORY, TI_ERR_INVALID_ARG
 
 return dict_val; // Return dictionary to script
 ```

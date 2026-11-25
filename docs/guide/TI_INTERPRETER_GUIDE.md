@@ -38,7 +38,14 @@ bool is_active = true;
   dict config = {"host": "localhost", "port": 8080};
   string host = config["host"];
   config["timeout"] = 5000;
+
+  config.len();                        // 3
+  config.has("host");                  // true (a key holding null exists too)
+  list string names = config.keys();   // hash map order, not insertion order
+  config.remove("timeout");            // a missing key is an error: check has() first
+  config.clear();                      // remove every entry
   ```
+  Dict methods change the dict itself, so every name sharing it sees the change. Details: [Types & Values](TYPES_AND_VALUES.md), section 2.3.
 * **Nesting and JSON**: lists and dicts can hold each other (`list dict`, `list list`, a dict value that is a list), up to 4 levels. Subscripts chain for reading and writing: `stations[0]["name"]`, `grid[1][0] = 5;`. **Putting a container into another one stores a copy**; a variable, an assignment, an argument, a return value or `x[i]` **shares** it, so `stations[0]["name"] = "x";` changes `stations`. `to_string` turns them into JSON:
   ```c
   list dict stations = [{"name": "tien"}];
