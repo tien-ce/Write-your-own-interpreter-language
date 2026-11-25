@@ -313,3 +313,12 @@ void ti_raise_error(ti_handle_t handle, ti_status_t kind, const char *fmt, ...)
     /* Line 0 means "unknown": run_function fills in the line of the call */
     ti_raise(rt, kind, 0, "%s", message);
 }
+
+/* Raise an out of memory error from native code when an allocation returned NULL */
+value_t *ti_native_check_alloc(ti_handle_t handle, value_t *value, const char *what)
+{
+    if (value == NULL) {
+        ti_raise_error(handle, TI_ERR_NO_MEMORY, "%s: out of memory", what);
+    }
+    return value;
+}

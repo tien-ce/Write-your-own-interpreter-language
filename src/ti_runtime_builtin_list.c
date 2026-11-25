@@ -41,11 +41,7 @@ static value_t *list_method_len(ti_handle_t handle, value_t **argv, int argc)
 {
     (void)argc;
 
-    value_t *result = val_new_int(val_list_count(argv[0]->list_val));
-    if (result == NULL) {
-        ti_raise_error(handle, TI_ERR_NO_MEMORY, "list.len: out of memory");
-    }
-    return result;
+    return ti_native_check_alloc(handle, val_new_int(val_list_count(argv[0]->list_val)), "list.len");
 }
 
 /**
@@ -60,7 +56,7 @@ static value_t *list_method_push(ti_handle_t handle, value_t **argv, int argc)
     (void)argc;
     list_t *list = argv[0]->list_val;
 
-    /* Check the type first: item is VAL_ANY, and some types (void) cannot be copied */
+    /* item is VAL_ANY: reject a wrong type (void, null included) before copying anything */
     if (argv[1]->type != list->elem_type) {
         ti_raise_error(handle, TI_ERR_TYPE_MISMATCH, "list.push: expected %s, but got %s",
                        val_type_to_str(list->elem_type), val_type_to_str(argv[1]->type));
@@ -68,11 +64,15 @@ static value_t *list_method_push(ti_handle_t handle, value_t **argv, int argc)
     }
 
     /* Allocate the result and the copy first, so a failure leaves the list unchanged */
-    value_t *result = val_new_void();
-    value_t *item = (result != NULL) ? val_copy(argv[1]) : NULL;
+    value_t *result = ti_native_check_alloc(handle, val_new_void(), "list.push");
+    if (result == NULL) {
+        return NULL;
+    }
+
+    /* The type matches the element type, so a NULL copy can only mean out of memory */
+    value_t *item = ti_native_check_alloc(handle, val_copy(argv[1]), "list.push");
     if (item == NULL) {
         val_free(result);
-        ti_raise_error(handle, TI_ERR_NO_MEMORY, "list.push: out of memory");
         return NULL;
     }
 
@@ -124,9 +124,8 @@ static value_t *list_method_remove(ti_handle_t handle, value_t **argv, int argc)
     int index = argv[1]->int_val;
 
     /* Allocate the result first, so a failure leaves the list unchanged */
-    value_t *result = val_new_void();
+    value_t *result = ti_native_check_alloc(handle, val_new_void(), "list.remove");
     if (result == NULL) {
-        ti_raise_error(handle, TI_ERR_NO_MEMORY, "list.remove: out of memory");
         return NULL;
     }
 
@@ -152,9 +151,8 @@ static value_t *list_method_clear(ti_handle_t handle, value_t **argv, int argc)
     (void)argc;
 
     /* Allocate the result first, so a failure leaves the list unchanged */
-    value_t *result = val_new_void();
+    value_t *result = ti_native_check_alloc(handle, val_new_void(), "list.clear");
     if (result == NULL) {
-        ti_raise_error(handle, TI_ERR_NO_MEMORY, "list.clear: out of memory");
         return NULL;
     }
 

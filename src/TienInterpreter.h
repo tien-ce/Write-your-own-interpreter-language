@@ -267,6 +267,17 @@ ti_status_t ti_call(ti_handle_t handle, const value_t *func, value_t **args, int
  */
 void ti_raise_error(ti_handle_t handle, ti_status_t kind, const char *fmt, ...);
 
+/**
+ * @brief Raise TI_ERR_NO_MEMORY ("<what>: out of memory") from a native when an allocation returned NULL.
+ * Use it only where NULL can only mean out of memory (val_new_list also returns NULL on an invalid
+ * element type). Usage: return ti_native_check_alloc(handle, val_new_int(n), "count");
+ * @param handle Runtime handle passed to the native function.
+ * @param value Result of the allocation to check.
+ * @param what Short name of what was allocated, used in the message.
+ * @return value unchanged (NULL after raising the error, so the native can return it directly).
+ */
+value_t *ti_native_check_alloc(ti_handle_t handle, value_t *value, const char *what);
+
 #ifdef __cplusplus
 }
 #endif

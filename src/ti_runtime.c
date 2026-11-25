@@ -1,6 +1,7 @@
 #include "include/ti_runtime.h"
 #include "include/ti_runtime_registry.h"
 #include "include/ti_build_program.h"
+#include "include/ti_type_ast.h"
 #include "include/tracked_memory.h"
 #include "TienInterpreter.h"
 #include <stdarg.h>
@@ -246,6 +247,16 @@ void ti_raise(ti_runtime_t *rt, ti_status_t kind, int line, const char *fmt, ...
     va_end(args);
 
     rt->status = TI_RT_ERROR;
+}
+
+/* Raise an out of memory error when an allocation returned NULL */
+value_t *ti_check_alloc(ti_runtime_t *rt, const ast_t *node, value_t *value, const char *what)
+{
+    if (value == NULL) {
+        /* Without a node (context or event code) the line is unknown */
+        ti_raise(rt, TI_ERR_NO_MEMORY, node != NULL ? node->line : 0, "%s: out of memory", what);
+    }
+    return value;
 }
 
 /* Log the recorded runtime error */

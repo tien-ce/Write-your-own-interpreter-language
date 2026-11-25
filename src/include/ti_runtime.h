@@ -188,6 +188,18 @@ bool ti_runtime_is_interrupted(ti_runtime_t *rt);
 void ti_raise(ti_runtime_t *rt, ti_status_t kind, int line, const char *fmt, ...);
 
 /**
+ * @brief Raise TI_ERR_NO_MEMORY ("<what>: out of memory") when an allocation returned NULL.
+ * Use it only where NULL can only mean out of memory (val_new_list also returns NULL on an invalid
+ * element type, val_new_func on a NULL function). Evaluator-side only: natives use ti_raise_error.
+ * @param rt Pointer to runtime instance.
+ * @param node AST node being evaluated, for the error line (NULL: line unknown).
+ * @param value Result of the allocation to check.
+ * @param what Short name of what was allocated, used in the message.
+ * @return value unchanged (NULL after raising the error).
+ */
+value_t *ti_check_alloc(ti_runtime_t *rt, const ast_t *node, value_t *value, const char *what);
+
+/**
  * @brief Log the recorded runtime error as "[Runtime Error] <message> at line <n>".
  * @param rt Pointer to runtime instance (ignored if NULL or not in error state).
  */
