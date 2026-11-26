@@ -33,8 +33,6 @@ typedef struct {
 /* -------------------- Static Function Prototypes -------------------- */
 
 static ti_status_t text_reserve(ti_text_buffer_t *text, size_t min_capacity);
-static ti_status_t text_append(ti_text_buffer_t *text, const char *fmt, ...);
-static ti_status_t text_append_raw(ti_text_buffer_t *text, const char *chunk, size_t length);
 static ti_status_t json_append_string(ti_text_buffer_t *text, const char *str);
 static ti_status_t json_append_float(ti_text_buffer_t *text, float number);
 static bool json_collect_key(const char *key, value_t *value, void *context);
@@ -73,57 +71,6 @@ static ti_status_t text_reserve(ti_text_buffer_t *text, size_t min_capacity)
 }
 
 /**
- * @brief Append printf-style formatted text to the buffer.
- * @param text Text buffer.
- * @param fmt printf-style format.
- * @return TI_OK, TI_ERR_NO_MEMORY or TI_ERR_INTERNAL (formatting failed).
- */
-static ti_status_t text_append(ti_text_buffer_t *text, const char *fmt, ...)
-{
-    va_list args;
-    va_list measure;
-    va_start(args, fmt);
-
-    /* First pass: how many characters would this need? (a copy of the argument list is consumed) */
-    va_copy(measure, args);
-    int needed = vsnprintf(NULL, 0, fmt, measure);
-    va_end(measure);
-    if (needed < 0) {
-        va_end(args);
-        return TI_ERR_INTERNAL;
-    }
-
-    /* Second pass: grow once, then write straight into the buffer */
-    ti_status_t status = text_reserve(text, text->length + (size_t)needed + 1);
-    if (status == TI_OK) {
-        vsnprintf(text->data + text->length, (size_t)needed + 1, fmt, args);
-        text->length += (size_t)needed;
-    }
-    va_end(args);
-    return status;
-}
-
-/**
- * @brief Append raw characters to the buffer without any formatting.
- * @param text Text buffer.
- * @param chunk Characters to append (need not be NUL-terminated).
- * @param length Number of characters.
- * @return TI_OK or TI_ERR_NO_MEMORY.
- */
-static ti_status_t text_append_raw(ti_text_buffer_t *text, const char *chunk, size_t length)
-{
-    ti_status_t status = text_reserve(text, text->length + length + 1);
-    if (status != TI_OK) {
-        return status;
-    }
-
-    memcpy(text->data + text->length, chunk, length);
-    text->length += length;
-    text->data[text->length] = '\0';
-    return TI_OK;
-}
-
-/**
  * @brief Append a string as a JSON string literal: quoted, with the required escapes.
  * Only the output text is escaped; the script's string value is never modified.
  * @param text Text buffer.
@@ -132,30 +79,30 @@ static ti_status_t text_append_raw(ti_text_buffer_t *text, const char *chunk, si
  */
 static ti_status_t json_append_string(ti_text_buffer_t *text, const char *str)
 {
-    ti_status_t status = text_append_raw(text, "\"", 1);
+    ti_status_t status = ti_text_append_raw(text, "\"", 1);
 
     for (const char *p = (str != NULL) ? str : ""; status == TI_OK && *p != '\0'; p++) {
         unsigned char ch = (unsigned char)*p;
         switch (ch) {
-        case '"':  status = text_append_raw(text, "\\\"", 2); break;
-        case '\\': status = text_append_raw(text, "\\\\", 2); break;
-        case '\n': status = text_append_raw(text, "\\n", 2);  break;
-        case '\r': status = text_append_raw(text, "\\r", 2);  break;
-        case '\t': status = text_append_raw(text, "\\t", 2);  break;
-        case '\b': status = text_append_raw(text, "\\b", 2);  break;
-        case '\f': status = text_append_raw(text, "\\f", 2);  break;
+        case '"':  status = ti_text_append_raw(text, "\\\"", 2); break;
+        case '\\': status = ti_text_append_raw(text, "\\\\", 2); break;
+        case '\n': status = ti_text_append_raw(text, "\\n", 2);  break;
+        case '\r': status = ti_text_append_raw(text, "\\r", 2);  break;
+        case '\t': status = ti_text_append_raw(text, "\\t", 2);  break;
+        case '\b': status = ti_text_append_raw(text, "\\b", 2);  break;
+        case '\f': status = ti_text_append_raw(text, "\\f", 2);  break;
         default:
             if (ch < 0x20) {
                 /* Remaining control characters must be written as \u00XX */
-                status = text_append(text, "\\u%04X", ch);
+                status = ti_text_append(text, "\\u%04X", ch);
             } else {
                 /* Printable ASCII and UTF-8 bytes are copied as they are */
-                status = text_append_raw(text, p, 1);
+                status = ti_text_append_raw(text, p, 1);
             }
             break;
         }
     }
-    return (status == TI_OK) ? text_append_raw(text, "\"", 1) : status;
+    return (status == TI_OK) ? ti_text_append_raw(text, "\"", 1) : status;
 }
 
 /**
@@ -178,11 +125,11 @@ static ti_status_t json_append_float(ti_text_buffer_t *text, float number)
         return TI_ERR_INTERNAL;
     }
 
-    ti_status_t status = text_append_raw(text, digits, (size_t)length);
+    ti_status_t status = ti_text_append_raw(text, digits, (size_t)length);
 
     /* No decimal point and no exponent means it looks like an int: mark it as a float */
     if (status == TI_OK && strpbrk(digits, ".eE") == NULL) {
-        status = text_append_raw(text, ".0", 2);
+        status = ti_text_append_raw(text, ".0", 2);
     }
     return status;
 }
@@ -242,18 +189,18 @@ static ti_status_t json_append_dict(ti_text_buffer_t *text, const value_t *dict)
         qsort((void *)keys.items, keys.count, sizeof(const char *), json_compare_keys);
     }
     if (status == TI_OK) {
-        status = text_append_raw(text, "{", 1);
+        status = ti_text_append_raw(text, "{", 1);
     }
 
     for (size_t i = 0; status == TI_OK && i < keys.count; i++) {
         if (i > 0) {
-            status = text_append_raw(text, ",", 1);
+            status = ti_text_append_raw(text, ",", 1);
         }
         if (status == TI_OK) {
             status = json_append_string(text, keys.items[i]);
         }
         if (status == TI_OK) {
-            status = text_append_raw(text, ":", 1);
+            status = ti_text_append_raw(text, ":", 1);
         }
         if (status == TI_OK) {
             const value_t *member = (const value_t *)chashmap_get(dict->dict_val->map, keys.items[i]);
@@ -262,7 +209,7 @@ static ti_status_t json_append_dict(ti_text_buffer_t *text, const value_t *dict)
     }
 
     ti_raw_free((void *)keys.items);
-    return (status == TI_OK) ? text_append_raw(text, "}", 1) : status;
+    return (status == TI_OK) ? ti_text_append_raw(text, "}", 1) : status;
 }
 
 /**
@@ -276,41 +223,41 @@ static ti_status_t json_append_value(ti_text_buffer_t *text, const value_t *valu
 {
     switch (value->type) {
     case VAL_INT:
-        return text_append(text, "%d", value->int_val);
+        return ti_text_append(text, "%d", value->int_val);
 
     case VAL_FLOAT:
         return json_append_float(text, value->float_val);
 
     case VAL_BOOL:
-        return text_append_raw(text, value->bool_val ? "true" : "false", value->bool_val ? 4 : 5);
+        return ti_text_append_raw(text, value->bool_val ? "true" : "false", value->bool_val ? 4 : 5);
 
     case VAL_STRING:
         return json_append_string(text, value->string_val);
 
     case VAL_NULL:
     case VAL_VOID:
-        return text_append_raw(text, "null", 4);
+        return ti_text_append_raw(text, "null", 4);
 
     case VAL_BYTES: {
         /* Binary data becomes a JSON string of hex digits */
-        ti_status_t status = text_append_raw(text, "\"", 1);
+        ti_status_t status = ti_text_append_raw(text, "\"", 1);
         for (int i = 0; status == TI_OK && i < value->bytes_val->length; i++) {
-            status = text_append(text, "%02X", value->bytes_val->data[i]);
+            status = ti_text_append(text, "%02X", value->bytes_val->data[i]);
         }
-        return (status == TI_OK) ? text_append_raw(text, "\"", 1) : status;
+        return (status == TI_OK) ? ti_text_append_raw(text, "\"", 1) : status;
     }
 
     case VAL_LIST: {
-        ti_status_t status = text_append_raw(text, "[", 1);
+        ti_status_t status = ti_text_append_raw(text, "[", 1);
         for (int i = 0; status == TI_OK && i < value->list_val->count; i++) {
             if (i > 0) {
-                status = text_append_raw(text, ",", 1);
+                status = ti_text_append_raw(text, ",", 1);
             }
             if (status == TI_OK) {
                 status = json_append_value(text, &value->list_val->items[i]);
             }
         }
-        return (status == TI_OK) ? text_append_raw(text, "]", 1) : status;
+        return (status == TI_OK) ? ti_text_append_raw(text, "]", 1) : status;
     }
 
     case VAL_DICT:
@@ -319,6 +266,48 @@ static ti_status_t json_append_value(ti_text_buffer_t *text, const value_t *valu
     default:
         return TI_ERR_TYPE_MISMATCH;
     }
+}
+
+/* -------------------- Public Functions -------------------- */
+
+/* Append printf-style formatted text to the buffer, growing it as needed */
+ti_status_t ti_text_append(ti_text_buffer_t *text, const char *fmt, ...)
+{
+    va_list args;
+    va_list measure;
+    va_start(args, fmt);
+
+    /* First pass: how many characters would this need? (a copy of the argument list is consumed) */
+    va_copy(measure, args);
+    int needed = vsnprintf(NULL, 0, fmt, measure);
+    va_end(measure);
+    if (needed < 0) {
+        va_end(args);
+        return TI_ERR_INTERNAL;
+    }
+
+    /* Second pass: grow once, then write straight into the buffer */
+    ti_status_t status = text_reserve(text, text->length + (size_t)needed + 1);
+    if (status == TI_OK) {
+        vsnprintf(text->data + text->length, (size_t)needed + 1, fmt, args);
+        text->length += (size_t)needed;
+    }
+    va_end(args);
+    return status;
+}
+
+/* Append raw characters to the buffer without any formatting, growing it as needed */
+ti_status_t ti_text_append_raw(ti_text_buffer_t *text, const char *chunk, size_t length)
+{
+    ti_status_t status = text_reserve(text, text->length + length + 1);
+    if (status != TI_OK) {
+        return status;
+    }
+
+    memcpy(text->data + text->length, chunk, length);
+    text->length += length;
+    text->data[text->length] = '\0';
+    return TI_OK;
 }
 
 /**
@@ -332,40 +321,40 @@ ti_status_t ti_text_append_value(ti_text_buffer_t *text, const value_t *value)
 {
     switch (value->type) {
     case VAL_INT:
-        return text_append(text, "%d", value->int_val);
+        return ti_text_append(text, "%d", value->int_val);
 
     case VAL_FLOAT:
         /* Same precision as print() */
-        return text_append(text, "%.2f", value->float_val);
+        return ti_text_append(text, "%.2f", value->float_val);
 
     case VAL_BOOL:
-        return text_append(text, "%s", value->bool_val ? "true" : "false");
+        return ti_text_append(text, "%s", value->bool_val ? "true" : "false");
 
     case VAL_STRING:
-        return text_append(text, "%s", value->string_val ? value->string_val : "");
+        return ti_text_append(text, "%s", value->string_val ? value->string_val : "");
 
     case VAL_NULL:
     case VAL_VOID:
-        return text_append(text, "null");
+        return ti_text_append(text, "null");
 
     case VAL_FUNC:
         /* An empty function value ('func f;') has no name: never pass NULL to %s */
-        return text_append(text, "<func %s>", val_func_name(value) != NULL ? val_func_name(value) : "none");
+        return ti_text_append(text, "<func %s>", val_func_name(value) != NULL ? val_func_name(value) : "none");
 
     case VAL_HANDLE: {
         /* The native object is opaque: show only its type name and whether it is still open */
         const ti_handle_type_t *htype = val_handle_type(value);
         if (htype == NULL) {
-            return text_append(text, "<handle none>"); /* empty handle ('handle h;') */
+            return ti_text_append(text, "<handle none>"); /* empty handle ('handle h;') */
         }
-        return text_append(text, val_handle_is_open(value) ? "<handle %s>" : "<handle %s closed>", htype->name);
+        return ti_text_append(text, val_handle_is_open(value) ? "<handle %s>" : "<handle %s closed>", htype->name);
     }
 
     case VAL_BYTES: {
         /* Binary data has no text form: render it as hex digits */
         const uint8_t *data = value->bytes_val->data;
         for (int i = 0; i < value->bytes_val->length; i++) {
-            ti_status_t status = text_append(text, "%02X", data[i]);
+            ti_status_t status = ti_text_append(text, "%02X", data[i]);
             if (status != TI_OK) {
                 return status;
             }
