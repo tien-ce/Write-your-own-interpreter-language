@@ -1,0 +1,93 @@
+// Text formatting: format(fmt, value...) builds a string the way C printf does
+// Run: ./ti.out examples/ti/text.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+// Specifier: % [0] [width] [.precision] conversion
+//   0          pad with zeros instead of spaces (only flag supported)
+//   width      minimum number of characters, never cuts the value
+//   .precision digits after the point for f e g, max characters for s
+//   conversion d i c (int), u x X o (int, unsigned), f e g (float or int), s (string), %% (a '%')
+// The format is checked first: a wrong specifier, count or type stops the script before anything is written.
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- int --------------------
+check("d", format("%d", 42) == "42");
+check("d negative", format("%d", -7) == "-7");
+check("width pads with spaces", format("[%5d]", 42) == "[   42]");
+check("0 pads with zeros", format("%05d", 42) == "00042");
+check("width never cuts", format("%2d", 12345) == "12345");
+check("x lower hex", format("%x", 255) == "ff");
+check("X upper hex, 2 digits", format("%02X", 10) == "0A");
+check("x of a negative int is two's complement", format("%x", -1) == "ffffffff");
+check("o octal", format("%o", 8) == "10");
+check("c character code", format("%c", 65) == "A");
+
+// -------------------- float --------------------
+float temp = 23.45;
+check("f default 6 digits", format("%f", 1.5) == "1.500000");
+check(".1f rounds", format("%.1f", temp) == "23.5");
+check(".f means precision 0", format("%.f", 2.7) == "3");
+check("zero padded float", format("%08.3f", 3.14159) == "0003.142");
+check("f accepts an int", format("%.2f", 3) == "3.00");
+check("e scientific", format("%.2e", 1234.5) == "1.23e+03");
+
+// -------------------- string --------------------
+string name = "dev";
+check("s", format("name=%s", name) == "name=dev");
+check("width right-aligns a string", format("[%6s]", name) == "[   dev]");
+check(".precision cuts a string", format("%.2s", name) == "de");
+check("empty string value", format("a%sb", "") == "ab");
+
+// -------------------- plain text and %% --------------------
+check("no specifier", format("plain") == "plain");
+check("empty format", format("") == "");
+check("%% writes one %", format("100%%") == "100%");
+check("specifiers side by side", format("%d%d%d", 1, 2, 3) == "123");
+check("text after the conversion stays text", format("%.1ff", 2.0) == "2.0f");
+
+// -------------------- Combined --------------------
+int port = 80;
+int id = 10;
+string line = format("port=%05d temp=%.1f id=0x%02X name=%s load=%d%%", port, temp, id, name, 75);
+check("all together", line == "port=00080 temp=23.5 id=0x0A name=dev load=75%");
+
+// Build a fixed-width table row by row
+list string rows = ["a", "bb", "ccc"];
+string table = "";
+int count = rows.len();
+for (int i = 0; i < count; i++) {
+    table += format("%02d|%4s|\n", i, rows[i]);
+}
+check("table rows", table == "00|   a|\n01|  bb|\n02| ccc|\n");
+
+// format returns a string, so it can be used anywhere a string is expected
+check("nested format", format("<%s>", format("%03d", 7)) == "<007>");
+check("method on the result", format("  %d  ", 5).trim() == "5");
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
+
+// -------------------- Errors --------------------
+// Each line stops the script with the error on its right. Uncomment one to try it.
+// Position counts from 0 and points at the '%' of the bad specifier.
+// format("%-5d", 1);           // format: invalid specifier "%-" at position 0
+// format("id=%ld", 1);         // format: invalid specifier "%l" at position 3
+// format("%3. f", 1.5);        // format: invalid specifier "%3. " at position 0
+// format("abc%");              // format: invalid specifier "%" at position 3
+// format("%5%");               // format: invalid specifier "%5%" at position 0
+// format("%d %d", 1);          // format: 2 specifier(s) need 2 value(s), but received 1
+// format("%d", 1, 2);          // format: 1 specifier(s) need 1 value(s), but received 2
+// format("%d", "x");           // format: "%d" cannot format value 1 (string)
+// format("a=%d b=%s", 1, 2);   // format: "%s" cannot format value 2 (int)
+// format("%x", 1.5);           // format: "%x" cannot format value 1 (float)
+// format(5);                   // format expects a format string as its first argument
