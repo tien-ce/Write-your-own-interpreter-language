@@ -1,0 +1,41 @@
+// Exit hook: on_exit(hook) runs hook(string reason) once when the main script ends, for any reason
+// Run: ./ti.out examples/ti/on_exit.ti
+//   reason   "done"              the last line ran
+//            "stopped"           the host called ti_stop (not reachable from the CLI)
+//            "error: <message>"  a runtime error ended the script (it is printed first, as usual)
+// Before the hook runs, the error and the stop flag are cleared, and pending events are dropped.
+// A later on_exit call replaces the hook; the empty function ('func f;') removes it.
+// An error inside the hook is only logged ([Exit Hook Error]): the hook is not called again.
+//
+// Expected output:
+//   tick 0
+//   tick 1
+//   tick 2
+//   [Runtime Error] Division by zero error at examples/ti/on_exit.ti:23
+//   cleanup: error: Division by zero error
+//   cleanup: closing
+//   [Exit Hook Error] Undefined variable 'a' at line 30
+
+int ticks = 0;
+
+void crack() {
+    if (ticks == 3) {
+        int c = 5 / 0;
+    }
+}
+
+void cleanup(string reason) {
+    print("cleanup: " + reason);
+    print("cleanup: closing");
+    a = 10; // error inside the hook: logged, the hook ends here
+    print("never printed");
+}
+
+on_exit(cleanup);
+
+// Comment out crack() to end with reason "done" after tick 4
+while (ticks < 5) {
+    crack();
+    print("tick " + to_string(ticks));
+    ticks += 1;
+}
