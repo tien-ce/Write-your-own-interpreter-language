@@ -27,6 +27,9 @@ void ti_runtime_builtin_bytes_register(void);
 /** @brief Register pow, sqrt, exp, log, log10, sin, cos, tan, atan2, pi, floor, ceil, round, abs, min, max. */
 void ti_runtime_builtin_math_register(void);
 
+/** @brief Register on_exit. */
+void ti_runtime_builtin_lifecycle_register(void);
+
 /* -------------------- Value Type Methods -------------------- */
 
 /**

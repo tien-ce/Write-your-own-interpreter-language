@@ -93,6 +93,7 @@ typedef struct TI_RUNTIME_STRUCT {
     ti_namespace_t      main_ns;             /* Namespace of the main script: its globals and functions */
     ti_namespace_t     *ns;                  /* Namespace whose code is running (&main_ns outside module code) */
     ti_module_instance_t *modules;           /* Head of the imported module list (NULL: none imported yet) */
+    function_t         *on_exit;             /* Hook run once when the main script ends, set by on_exit() (NULL: none) */
 
     /* Call stack: recursion limits */
     int                 call_depth;          /* Current recursion depth */
@@ -208,6 +209,9 @@ void ti_runtime_report_error(ti_runtime_t *rt);
 /**
  * @brief Run a compiled program in the main namespace of a runtime (the runtime is not destroyed here).
  * A raised runtime error is logged (ti_runtime_report_error) and returned as the status.
+ * Then the on_exit hook, if set, runs once with "done", "stopped" or "error: <message>": the error
+ * state and the stop flag are cleared first, pending events are discarded, and an error the hook
+ * raises is only logged. The hook never changes the returned status.
  * @param handle Runtime handle (owner thread only).
  * @param prog Compiled program to run.
  * @return TI_OK, TI_ERR_INTERRUPTED if stopped, the raised error kind, TI_ERR_STALE_HANDLE or TI_ERR_INVALID_ARG.

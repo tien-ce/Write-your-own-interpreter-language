@@ -12,6 +12,8 @@
 
 static void runtime_sync_destroy(ti_runtime_t *rt);
 static bool runtime_init(ti_runtime_t *rt);
+static void runtime_discard_pending_events(ti_runtime_t *rt);
+static void runtime_run_exit_hook(ti_runtime_t *rt);
 
 /* -------------------- Runtime Lifecycle Operations -------------------- */
 
@@ -51,6 +53,7 @@ static bool runtime_init(ti_runtime_t *rt)
     (void)ti_namespace_init(rt, &rt->main_ns);
     rt->ns = &rt->main_ns;
     rt->modules = NULL;
+    rt->on_exit = NULL;
 
     /* Call stack */
     rt->call_depth = 0;
@@ -90,6 +93,80 @@ static bool runtime_init(ti_runtime_t *rt)
         return false;
     }
     return true;
+}
+
+/**
+ * @brief Take every pending event off the queue and free it, so none runs after the exit hook.
+ * @param rt Runtime still attached to its handle (producers may post meanwhile).
+ */
+static void runtime_discard_pending_events(ti_runtime_t *rt)
+{
+    /* The handle is still live, so producers may post: take the whole queue under the registry mutex */
+    if (ti_registry_lock(__atomic_load_n(&rt->handle, __ATOMIC_ACQUIRE)) == NULL) {
+        return;
+    }
+    ti_task_t *pending = rt->task_head;
+    __atomic_store_n(&rt->task_head, NULL, __ATOMIC_RELAXED);
+    rt->task_tail = NULL;
+    rt->task_count = 0;
+    ti_registry_unlock();
+
+    /* Free outside the mutex, as destroy does */
+    while (pending != NULL) {
+        ti_task_t *next = pending->next;
+        ti_task_free(pending);
+        pending = next;
+    }
+}
+
+/**
+ * @brief Run the on_exit hook once, after the main script ended for any reason.
+ * @param rt Runtime whose execution lock is held; its error state is cleared before the hook runs.
+ */
+static void runtime_run_exit_hook(ti_runtime_t *rt)
+{
+    /* Step 1: take the hook, so it runs at most once */
+    function_t *hook = rt->on_exit;
+    rt->on_exit = NULL;
+    if (hook == NULL) {
+        return;
+    }
+
+    /* Step 2: the reason, built before the error record is cleared (an error wins over a stop,
+     * as in ti_runtime_execute) */
+    char reason[sizeof("error: ") + TI_ERROR_MESSAGE_SIZE];
+    if (rt->status == TI_RT_ERROR) {
+        snprintf(reason, sizeof(reason), "error: %s", rt->error.message);
+    } else if (__atomic_load_n(&rt->is_interrupted, __ATOMIC_RELAXED)) {
+        snprintf(reason, sizeof(reason), "stopped");
+    } else {
+        snprintf(reason, sizeof(reason), "done");
+    }
+
+    /* Step 3: make the runtime runnable again, otherwise the hook's first statement unwinds.
+     * A ti_stop from now on sets the flag again and ends the hook at its next safe point. */
+    rt->status = TI_RT_OK;
+    rt->error.kind = TI_OK;
+    rt->error.line = 0;
+    rt->error.path = NULL;
+    rt->error.message[0] = '\0';
+    __atomic_store_n(&rt->is_interrupted, false, __ATOMIC_RELAXED);
+
+    /* Step 4: pending events belong to the script that ended: none may run after the hook */
+    runtime_discard_pending_events(rt);
+
+    /* Step 5: run the hook like a callback; an error it raises is only logged */
+    value_t *arg = val_new_string(reason);
+    if (arg == NULL) {
+        ti_log("[Runtime Error] on_exit: out of memory\n");
+        return;
+    }
+    ti_error_t err;
+    ti_status_t status = ti_runtime_invoke(rt, hook, &arg, 1, NULL, &err);
+    val_free(arg);
+    if (status != TI_OK && status != TI_ERR_INTERRUPTED && err.message[0] != '\0') {
+        ti_log("[Exit Hook Error] %s at line %d\n", err.message, err.line);
+    }
 }
 
 /* Allocate, initialize and register a new runtime instance in the handle table */
@@ -311,6 +388,9 @@ ti_status_t ti_runtime_execute(ti_handle_t handle, ti_program_t *prog)
         ti_runtime_report_error(rt);
         status = rt->error.kind;
     }
+
+    /* Run the on_exit hook while still locked; the returned status stays the script's own */
+    runtime_run_exit_hook(rt);
 
     ti_runtime_exec_unlock(rt);
     return status;

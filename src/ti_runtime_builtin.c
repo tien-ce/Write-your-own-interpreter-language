@@ -21,4 +21,5 @@ void ti_register_core_builtins(void)
     ti_runtime_builtin_convert_register();
     ti_runtime_builtin_bytes_register();
     ti_runtime_builtin_math_register();
+    ti_runtime_builtin_lifecycle_register();
 }
