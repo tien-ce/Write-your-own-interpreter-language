@@ -8,6 +8,7 @@
 //     e.file     string  file of that line (null for error_new)
 //   error_format(e) gives "<message> at <file>:<line>", like an uncaught error.
 //   error_new(kind, message) makes an error value from a script.
+//   throw(err) raises err's kind and message as a new error, at the line and file of the throw call.
 //   return / break / continue pass through try and catch unchanged.
 //   A stop request (ti_stop from the host) is never caught.
 
@@ -28,13 +29,13 @@ void check(string name, bool ok) {
 int x = 0;
 try {
     x = 1;
-    int y = 10 / 0;                       // line 31
+    int y = 10 / 0;                       // line 32
     x = 2;
 } catch (error as e) {
     check("statements after the error do not run", x == 1);
     check("kind", error_to_str(e.kind) == "division by zero");
     check("message", e.message == "Division by zero error");
-    check("line", e.line == 31);
+    check("line", e.line == 32);
     check("file", e.file != null);
     check("error_format", error_format(e) == e.message + " at " + e.file + ":" + to_string(e.line));
 }
@@ -91,22 +92,22 @@ try {
     } catch (error as e) {
         order += "inner";
         list int pins = [1];
-        int b = pins[5];            // line 94
+        int b = pins[5];            // line 95
     }
 } catch (error as e) {
     order += " outer";
-    check("an error in catch goes to the outer try", order == "inner outer" && e.line == 94);
+    check("an error in catch goes to the outer try", order == "inner outer" && e.line == 95);
 }
 
 // -------------------- functions --------------------
 int divide(int a, int b) {
-    return a / b;                         // line 103
+    return a / b;                         // line 104
 }
 
 try {
     divide(1, 0);
 } catch (error as e) {
-    check("error raised inside a called function", e.line == 103);
+    check("error raised inside a called function", e.line == 104);
 }
 check("functions still run after a caught error", divide(6, 3) == 2);
 
@@ -214,6 +215,50 @@ try {
     string name = error_to_str(99);
 } catch (error as e) {
     check("error_to_str rejects an unknown kind", error_to_str(e.kind) == "value out of range");
+}
+
+// -------------------- throw --------------------
+int thrown_line = 0;
+try {
+    thrown_line = 1;
+    throw(error_new(9, "sensor value missing"));    // line 224
+    thrown_line = 2;
+} catch (error as e) {
+    check("throw: statements after it do not run", thrown_line == 1);
+    check("throw: kind", error_to_str(e.kind) == "invalid value");
+    check("throw: message", e.message == "sensor value missing");
+    check("throw: line and file of the throw call", e.line == 224 && e.file != null);
+}
+
+void read_sensor(int value) {
+    if (value < 0) {
+        throw(error_new(8, "sensor value " + to_string(value) + " is negative"));    // line 235
+    }
+}
+
+try {
+    read_sensor(-3);
+} catch (error as e) {
+    check("throw inside a function reaches the caller's try",
+          e.message == "sensor value -3 is negative" && e.line == 235);
+}
+
+try {
+    try {
+        int a = 1 / 0;                    // line 248
+    } catch (error as e) {
+        throw(e);                         // line 250
+    }
+} catch (error as e) {
+    check("rethrow keeps kind and message", error_to_str(e.kind) == "division by zero"
+          && e.message == "Division by zero error");
+    check("rethrow is reported at the throw line", e.line == 250);
+}
+
+try {
+    throw(5);
+} catch (error as e) {
+    check("throw needs an error handle", error_to_str(e.kind) == "type mismatch");
 }
 
 print("passed: " + to_string(passed) + ", failed: " + to_string(failed));

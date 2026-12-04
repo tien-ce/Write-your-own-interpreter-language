@@ -244,7 +244,7 @@ The language's own built-ins ([BUILTINS.md](../script/BUILTINS.md) and the metho
 | `ti_runtime_builtin_math.c` | Globals `pow`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `atan2`, `pi`, `floor`, `ceil`, `round`, `abs`, `min`, `max` |
 | `ti_runtime_builtin_bytes.c` | Globals `bytes_to_string`, `string_to_bytes`, and the bytes methods `len`, `push`, `append`, `sub`, `clear`, `to_text` |
 | `ti_runtime_builtin_json.c` | Global `from_json` (its own JSON parser, no library) |
-| `ti_runtime_error.c/.h` | The `error` handle type of `catch (error as e)` (`ti_error_handle_type`, `ti_error_handle_new`) and the globals `error_new`, `error_to_str`, `error_format`. Named `ti_runtime_` (not `_builtin_`) because the interpreter itself creates the handle; its register function is `ti_runtime_error_register()`. Details: `docs/visitor.md` 3.6 |
+| `ti_runtime_error.c/.h` | The `error` handle type of `catch (error as e)` (`ti_error_handle_type`, `ti_error_handle_new`) and the globals `error_new`, `error_to_str`, `error_format`, `throw`. Named `ti_runtime_` (not `_builtin_`) because the interpreter itself creates the handle; its register function is `ti_runtime_error_register()`. Details: `docs/visitor.md` 3.6 |
 | `ti_runtime_builtin_string.c` | String methods `len`, `trim`, `find`, `sub`, `split`, `to_bytes` |
 | `ti_runtime_builtin_list.c` | List methods `len`, `push`, `pop`, `remove`, `clear` |
 | `ti_runtime_builtin_dict.c` | Dict methods `len`, `has`, `keys`, `remove`, `clear` |

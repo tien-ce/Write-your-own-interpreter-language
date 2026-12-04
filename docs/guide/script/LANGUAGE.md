@@ -645,7 +645,7 @@ try {
 print(x);                            // 1: the script goes on after the catch
 ```
 
-* Syntax: `try { ... } catch (error as <name>) { ... }`. Both blocks need braces, and every `try` has exactly one `catch`. There is no `finally` and no `throw`.
+* Syntax: `try { ... } catch (error as <name>) { ... }`. Both blocks need braces, and every `try` has exactly one `catch`. There is no `finally`. To raise an error yourself, use `throw(err)` (15.2).
 * `try` and `catch` are keywords. `error` and `as` are not: only their place in the catch header is fixed, so they still work as variable names.
 * The catch block runs only when the try block raised an error. The error is cleared before it runs, so the catch block runs normally and may raise a new error.
 * `e` is a read-only `handle` of type `error`, visible only inside its catch block (it can be copied out: `saved = e;`). Its attributes:
@@ -664,7 +664,42 @@ print(x);                            // 1: the script goes on after the catch
 * `return`, `break` and `continue` pass through `try` and `catch` unchanged: `return` in either block returns from the function, `break` / `continue` act on the enclosing loop.
 * Not caught:
   * A stop request from the host (`ti_stop`): the script always stops.
-  * Errors of an event handler or a `ti_call` callback: the runtime consumes them on its own (`[Event Error]` / `[Call Error]`), they never reach the script's `try`.
+  * An error that leaves an event handler or a `ti_call` callback: the runtime consumes it on its own (`[Event Error]` / `[Call Error]`), so a `try` of the main script around the point where the event ran never sees it.
   * Build errors (`[Parser Error]`): the script never starts.
+* A `try` **inside** an event handler or callback works like anywhere else: the handler is an ordinary function call, so its error unwinds to the handler's own `try` first, and the handler goes on after the catch. Only an error the handler does not catch reaches the runtime (above).
+
+  ```c
+  void on_message(string text) {
+      try {
+          dict msg = from_json(text);
+          print(msg["cmd"]);
+      } catch (error as e) {
+          print("bad message: " + error_format(e));   // the handler goes on, no [Event Error]
+      }
+  }
+  ```
+
+### 15.2 `throw(err)`
+
+`throw` raises an error from the script. It takes an error value (`error_new`, or the `e` of a catch) and raises a **new** error with its `kind` and `message`:
+
+```c
+void read_sensor(int value) {
+    if (value < 0) {
+        throw(error_new(8, "sensor value is negative"));   // 8 = value out of range
+    }
+}
+
+try {
+    read_sensor(-3);
+} catch (error as e) {
+    print(error_format(e));          // sensor value is negative at main.ti:3
+}
+```
+
+* The error is reported at the line and file of the `throw` call (inside a module: the module's file), exactly like an error raised by any built-in. The `line` and `file` stored in `err` are not used.
+* It behaves like any runtime error: the statements after it do not run, the nearest `try` catches it, and without one it ends the script (`[Runtime Error] sensor value is negative at main.ti:3`).
+* Rethrow from a catch: `throw(e);` passes the error on with the same `kind` and `message`, now at the line of `throw(e)`.
+* `throw` is a built-in function, not a keyword, so it always needs parentheses. Its argument must be an error handle: `throw(5)` is a parameter type error.
 
 Runnable cases: `examples/ti/try_catch.ti`.

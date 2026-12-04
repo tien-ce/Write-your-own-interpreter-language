@@ -16,6 +16,7 @@
 | `error_new(kind, message)` | `handle` (type `error`) | 6 |
 | `error_to_str(kind)` | `string` | 6 |
 | `error_format(err)` | `string` | 6 |
+| `throw(err)` | does not return: raises `err` | 6 |
 
 * These names are reserved: a script cannot define its own function called `min`, `format`, `to_int`, ...
 * `print`, `delay`, `register_event`, `register_callback` and the other functions used in the examples come from the **host** (the CLI registers them in `cli/builtin/`), not from the language. Another host may provide different ones.
@@ -207,7 +208,7 @@ Runnable cases and every error above (each caught and checked): `examples/ti/jso
 
 ---
 
-## 6. Error values: `error_new`, `error_to_str`, `error_format`
+## 6. Error values: `error_new`, `error_to_str`, `error_format`, `throw`
 
 An error value is the `e` of `catch (error as e)` (LANGUAGE.md section 15.1): a read-only `handle` of type `error` with the attributes `kind`, `message`, `line`, `file`. These functions work on it:
 
@@ -216,6 +217,7 @@ An error value is the `e` of `catch (error as e)` (LANGUAGE.md section 15.1): a 
 | `error_to_str(int kind)` | The name of an error kind: `error_to_str(e.kind)` → `"division by zero"` |
 | `error_format(handle err)` | One line, the way an uncaught error is logged without `[Runtime Error]`: `"<message> at <file>:<line>"`, `"<message> in <file>"` (no line), `"<message> at line <line>"` (no file) or `"<message>"` |
 | `error_new(int kind, string message)` | A new error value. Its `line` is 0 and its `file` is `null` (a function does not know the line it is called from). A message longer than 127 characters is cut |
+| `throw(handle err)` | Nothing: raises a new error with `err`'s `kind` and `message`, at the line and file of the `throw` call. `throw(e)` in a catch rethrows. Details: LANGUAGE.md section 15.2 |
 
 ```c
 try {
@@ -245,6 +247,6 @@ Kinds are plain `int` values (there are no named constants yet):
 | 8 | `value out of range` | | 17 | `read-only` |
 | 9 | `invalid value` | | 18 | `syntax error` |
 
-Errors (`value out of range`): `error_new` and `error_to_str` with a kind outside 1..18 (`error_to_str(0)` → `error_to_str: kind 0 is not an error kind`). `error_format` with anything but an error handle is a parameter type error.
+Errors (`value out of range`): `error_new` and `error_to_str` with a kind outside 1..18 (`error_to_str(0)` → `error_to_str: kind 0 is not an error kind`). `error_format` and `throw` with anything but an error handle is a parameter type error.
 
 Runnable cases: `examples/ti/try_catch.ti`.
