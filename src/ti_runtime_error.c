@@ -19,6 +19,7 @@ static ti_status_t error_set_attr(void *ptr, const char *name, const value_t *va
 static value_t *builtin_error_new(ti_handle_t handle, value_t **argv, int argc);
 static value_t *builtin_error_to_str(ti_handle_t handle, value_t **argv, int argc);
 static value_t *builtin_error_format(ti_handle_t handle, value_t **argv, int argc);
+static value_t *builtin_throw(ti_handle_t handle, value_t **argv, int argc);
 
 /* -------------------- Static Variables -------------------- */
 
@@ -28,11 +29,13 @@ static const char *const s_attr_names[] = { "kind", "message", "line", "file" };
 static const param_t s_error_new_params[]    = { PARAM("kind", VAL_INT), PARAM("message", VAL_STRING) };
 static const param_t s_error_to_str_params[] = { PARAM("kind", VAL_INT) };
 static const param_t s_error_format_params[] = { PARAM_HANDLE("err", &ti_error_handle_type) };
+static const param_t s_throw_params[]        = { PARAM_HANDLE("err", &ti_error_handle_type) };
 
 static const ti_builtin_def_t s_defs[] = {
     { "error_new",    VAL_HANDLE, s_error_new_params,    2, builtin_error_new },
     { "error_to_str", VAL_STRING, s_error_to_str_params, 1, builtin_error_to_str },
     { "error_format", VAL_STRING, s_error_format_params, 1, builtin_error_format },
+    { "throw",        VAL_VOID,   s_throw_params,        1, builtin_throw },
 };
 
 /* -------------------- Public Variables -------------------- */
@@ -232,6 +235,30 @@ static value_t *builtin_error_format(ti_handle_t handle, value_t **argv, int arg
     return ti_native_check_alloc(handle, result, "error_format");
 }
 
+/**
+ * @brief throw(err): raise a new runtime error with the kind and message of err.
+ * The line and file are the throw call's, filled in by the runtime (not the ones stored in err).
+ * @param handle Calling runtime handle.
+ * @param argv argv[0] is the error handle (type checked by the parameter table).
+ * @param argc Number of arguments (always 1).
+ * @return Always NULL (the raised error unwinds the script).
+ */
+static value_t *builtin_throw(ti_handle_t handle, value_t **argv, int argc)
+{
+    (void)argc;
+
+    /* The parameter table checked the type; only a closed handle gives NULL here */
+    const ti_error_obj_t *err = (const ti_error_obj_t *)val_handle_get(argv[0], &ti_error_handle_type);
+    if (err == NULL) {
+        ti_raise_error(handle, TI_ERR_INVALID_VALUE, "throw: error handle is closed");
+        return NULL;
+    }
+
+    /* ti_raise takes the file from the running namespace, and run_function sets the line of this call */
+    ti_raise_error(handle, err->kind, "%s", err->message);
+    return NULL;
+}
+
 /* -------------------- Public Functions -------------------- */
 
 /* Create an error handle value holding a copy of the given error fields */
@@ -270,7 +297,7 @@ value_t *ti_error_handle_new(ti_status_t kind, int line, const char *path, const
     return value;
 }
 
-/* Register error_new, error_to_str, error_format */
+/* Register error_new, error_to_str, error_format, throw */
 void ti_runtime_error_register(void)
 {
     ti_register_builtin_table(s_defs, (int)(sizeof(s_defs) / sizeof(s_defs[0])));
