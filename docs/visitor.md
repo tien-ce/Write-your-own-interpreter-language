@@ -145,6 +145,20 @@ ti_runtime_eval_binary.c  ti_runtime_eval_control.c  ti_runtime_eval_func.c  ti_
 - **`eval_break_statement`:** Sets `ctx->flow_state = FLOW_BREAK`.
 - **`eval_continue_statement`:** Sets `ctx->flow_state = FLOW_CONTINUE`.
 
+### 3.6. `eval_try_statement` (`try { body } catch (error as name) { catch_body }`)
+Dispatched by `case AST_TRY_STATEMENT:` in `visitor_visit`. Fields: `node->value.try_statement.body`, `.error_name` (`char *`), `.catch_body`. Steps, in this order:
+1. `visitor_execute_body(rt, ctx, body)`. `true` → `return TI_VAL_OK` (catch never runs). The body has its own child scope, and `return` / `break` / `continue` reach `ctx` through the usual propagation of 3.2: `try` consumes **no** flow signal, the enclosing loop or function does.
+2. `false` → if `rt->is_interrupted` (`ti_stop`) or `rt->status != TI_RT_ERROR`: `return NULL` (not catchable / nothing to catch). The failed body scope was already freed by `visitor_execute_body`; `rt->ns` and `call_depth` were already restored by `run_ti_function` while unwinding, so `try` restores nothing itself.
+3. `err_val = ti_error_handle_new(rt->error.kind, rt->error.line, rt->error.path, rt->error.message)` (`src/ti_runtime_error.c`). It copies the path, because `rt->error.path` is borrowed from a program. `NULL` (out of memory) → `return NULL`, and the original error keeps unwinding.
+4. Clear the error: `rt->status = TI_RT_OK`, `rt->error` reset field by field (same as `ti_runtime_invoke`). Must come after step 3 (it reads `rt->error`) and before step 6 (otherwise `ti_runtime_safe_point` at the first catch statement sees `ti_should_unwind` and unwinds again). Never touches `is_interrupted`.
+5. `catch_ctx = context_init(...)`, `catch_ctx->parent = ctx`, then `context_add_variable(catch_ctx, tracked_strdup(error_name), err_val)`. On `TI_OK` the scope owns both (set the locals to `NULL`); otherwise `ti_raise` and free them at `out`.
+6. `visitor_visit(rt, catch_ctx, catch_body)`: the compound runs **directly** in `catch_ctx` (not through `visitor_execute_body`), so the error variable shares the scope with the catch statements (`int e = 3;` there is "already defined in this scope"). `NULL` → a new error raised in the catch unwinds to an outer `try`. Otherwise copy `flow_state` / `return_value` from `catch_ctx` to `ctx` (as 3.2 does) and `result = TI_VAL_OK`.
+- Single cleanup point `out`: `context_free(catch_ctx)` (frees the error variable), plus `error_name` / `err_val` if they were not handed to the scope.
+- Nesting needs no stack: at most one error is in flight, and C recursion hands the `NULL` to the innermost `try` first.
+- Never reaching a `try`: build errors; event handler and `ti_call` errors (consumed inside `ti_runtime_invoke`, so `rt->status` is already `TI_RT_OK` when the dispatching statement returns).
+
+**Error handle** (`src/ti_runtime_error.c`, `src/include/ti_runtime_error.h`): `ti_error_obj_t { kind, line, char *path (owned, ti_raw_malloc), message[TI_ERROR_MESSAGE_SIZE] }`, handle type `ti_error_handle_type` (name `"error"`, `destroy = error_destroy` frees path and object, `methods = NULL`). `error_get_attr`: `kind` / `line` → `val_new_int`, `message` → `val_new_string`, `file` → string or `val_new_null()`, other names `TI_ERR_UNDEFINED`. `error_set_attr` writes nothing: a name in `s_attr_names` → `TI_ERR_READ_ONLY`, any other → `TI_ERR_UNDEFINED` (the interpreter turns both into the raised error). The same file holds the globals `error_new`, `error_to_str`, `error_format` (table `s_defs`, registered by `ti_runtime_error_register()` from `ti_register_core_builtins()`). `error_kind_is_valid` accepts `TI_ERR_INVALID_ARG..TI_ERR_SYNTAX`: move the upper bound when a kind is added to `ti_status_t`. `error_format_text` prints the same four shapes as `ti_runtime_report_error` (measured with `snprintf(NULL, 0, ...)` first, since the path has no fixed length).
+
 ---
 
 ## 4. Variable Evaluation (`src/ti_runtime_eval_variable.c`)

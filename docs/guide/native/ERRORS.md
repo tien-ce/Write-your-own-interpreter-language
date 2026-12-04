@@ -71,9 +71,11 @@ Use it only where `NULL` can only mean out of memory: `val_new_list` also return
 
 ## 4. What the Script Sees
 
-A raised error **ends the script**. The interpreter unwinds every call frame, frees all temporaries, and `ti_execute` finishes with the error: it logs the message with its file and line (`[Runtime Error] ... at main.ti:12`), and returns the error kind to the host. The host program keeps running and decides what to do (log it, run another script, exit). There is no `try` in TI.
+A raised error unwinds every call frame and frees all temporaries up to the nearest `try` in the script. If a `try` encloses the call, its `catch (error as e)` block runs with `e.kind` = your `kind`, `e.message` = your formatted message, and the line of the script call ([LANGUAGE.md](../script/LANGUAGE.md), section 15.1). Without a `try` the error **ends the script**: `ti_execute` logs the message with its file and line (`[Runtime Error] ... at main.ti:12`), and returns the error kind to the host. The host program keeps running and decides what to do (log it, run another script, exit).
 
-So raise only for a real failure the script cannot continue after:
+Your native does nothing different in either case: raise, return `NULL`. Choose `kind` carefully (section 3), because a script can branch on it.
+
+So raise only for a real failure, one the script should not simply carry on after:
 
 * **Raise** when the **caller made a mistake** (bad type, out-of-range value) or the **system failed** (no memory, hardware dead).
 * **Do not raise** for an expected outcome ("no data yet", "not found, which is fine"). Return a value the script can test instead: `null`, an empty `list` / `bytes`, `-1`, or a `bool`.

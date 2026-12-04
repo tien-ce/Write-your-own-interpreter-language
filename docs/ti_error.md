@@ -152,10 +152,13 @@ void ti_raise_error(ti_handle_t handle, ti_status_t kind, const char *fmt, ...);
 | Error | Logged by | Returned to the host by |
 | :--- | :--- | :--- |
 | Build error (lexer, parser) | The lexer or parser (`[Lexer Error]` / `[Parser Error] ... at <path>:<line>`, then the offending line). `lexer_abort` jumps back to `ti_program_compile`, which frees the whole program. | `ti_program_compile` (`TI_ERR_SYNTAX`); `ti_compile` returns `NULL`; `ti_run_string*` return `TI_ERR_SYNTAX`. |
-| Runtime error in the main script or a module | `ti_runtime_report_error`, called once by `ti_runtime_execute` after unwinding (`[Runtime Error] ...`). | `ti_execute` (the raised kind), after destroying the runtime; `ti_run_string*` pass it on. |
+| Runtime error inside the body of a script `try` (any call depth, natives and modules included) | Nothing. `eval_try_statement` (`ti_runtime_eval_control.c`) copies `rt->error` into an error handle (`ti_error_handle_new`, `ti_runtime_error.c`), resets `rt->status` / `rt->error`, and runs the catch block with it. | Nobody: the script keeps running. |
+| Runtime error in the main script or a module, outside any `try` | `ti_runtime_report_error`, called once by `ti_runtime_execute` after unwinding (`[Runtime Error] ...`). | `ti_execute` (the raised kind), after destroying the runtime; `ti_run_string*` pass it on. |
 | Error in an event handler | The dispatcher (`[Event Error] ...`); the error is consumed. | Nobody: the script keeps running. |
 | Error in a `ti_call` callback | `ti_call` (`[Call Error] ...`); the error is consumed. | `ti_call` (the raised kind); the script keeps running. |
-| Cancellation (`ti_stop`) | Nothing. | `ti_execute` (`TI_ERR_INTERRUPTED`). |
+| Cancellation (`ti_stop`) | Nothing. Never caught by `try`: `eval_try_statement` checks `rt->is_interrupted` first. | `ti_execute` (`TI_ERR_INTERRUPTED`). |
+
+Event handler and `ti_call` errors are consumed by `ti_runtime_invoke` before control returns to the statement that dispatched them, so `rt->status` is back to `TI_RT_OK` and an enclosing script `try` never sees them. This is why `status` (written by the script's own thread) and `is_interrupted` (written by any thread through `ti_stop`) are separate fields: clearing an error (in `try`, in `ti_runtime_invoke`) must never erase a stop request.
 
 A script module that fails to compile is a runtime error of the `import` that loaded it (`Cannot import module 'x': syntax error`), logged after the parser's own message that names the module's file.
 

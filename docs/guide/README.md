@@ -35,5 +35,5 @@ Interpreter internals (lexer, parser, AST, visitor, error unwinding) are in the 
 What the two sides **cannot** do:
 
 * A native cannot read or write script variables directly. Data crosses only through arguments, return values, and event/callback arguments. This keeps ownership simple.
-* A script cannot catch an error. A raised error ends the script. A callback error is the only one that does not ([EVENTS_AND_CALLBACKS.md](native/EVENTS_AND_CALLBACKS.md)).
+* A raised error unwinds to the nearest `try` / `catch` in the script ([LANGUAGE.md](script/LANGUAGE.md), section 15.1); without one it ends the script. Event handler and callback errors are consumed by the runtime instead and never reach a `try` ([EVENTS_AND_CALLBACKS.md](native/EVENTS_AND_CALLBACKS.md)). `ti_stop` is never caught.
 * Native code never receives a `ti_runtime_t *`, only an opaque `ti_handle_t`.

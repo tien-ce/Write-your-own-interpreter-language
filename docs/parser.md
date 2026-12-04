@@ -58,6 +58,11 @@ The parser uses an **LL(1)** recursive descent strategy with selective **LL(2)**
 - **Import names:** `import` reads a module name as `('./' | '../')* ID ('/' ID)*` with `parser_eat` for every token (`TOKEN_DOT`, `TOKEN_SLASH`, `TOKEN_ID`), so any other token there is reported by this same message. The tokens are joined back into one string (`"../lib/a"`); without `as`, the alias is the last `ID`.
 - **Memory Invariant:** Frees both the eaten `token_t` struct and any associated heap-allocated `value` payload (`tracked_free(old_token->value)`), preventing memory accumulation during parsing.
 
+### `parser_eat_word(parser_t *parser, const char *word)`
+- Eats a **contextual word**: a `TOKEN_ID` whose text is exactly `word` (`strcmp`). Used for `error` and `as` in the catch header, which are not keywords so scripts can still use them as names.
+- Any other token logs the same `[Parser Error] Unexpected token ...` header and source line as `parser_eat`, then `Expected '<word>', but received <token>`, and calls `lexer_abort()`.
+- (`import ... as` predates it and still checks `"as"` inline.)
+
 ### `parser_peek(parser_t *parser)` (Tricky / Hard Logic)
 - **Purpose:** Inspects the *token after next* without consuming anything from the real lexer.
 - **Why this function exists:**
@@ -199,4 +204,12 @@ In `parser_parse_definition(parser_t *parser)`:
   - Returns leaf node `AST_CONTINUE_STATEMENT`.
 - **Contextual Validation Strategy:**
   - In accordance with the decoupling architecture (Method 2), the parser parses `break;` and `continue;` unconditionally into valid AST nodes without loop depth tracking. Contextual validation (verifying whether a `break`/`continue` statement resides inside an active loop boundary) is enforced by the Visitor during runtime execution.
+
+### `try` statement: `parser_parse_try_statement(parser_t *parser)`
+- Grammar: `try <compound> catch ( error as <ID> ) <compound>`. Reached from `case TOKEN_KW_TRY:` in `parser_parse_statement`.
+- `int line = parser->lexer->line_num` is read **before** eating `try`, so the node carries the line of `try` (not of the end of the catch block).
+- Sequence: `parser_eat(TOKEN_KW_TRY)`, `body = parser_parse_statements` (requires `{`), `parser_eat(TOKEN_KW_CATCH)`, `parser_eat(TOKEN_LPAREN)`, `parser_eat_word("error")`, `parser_eat_word("as")`, `error_name = parser_take_identifier` (moves the string out of the token: the AST owns it), `parser_eat(TOKEN_RPAREN)`, `catch_body = parser_parse_statements`.
+- Builds `AST_TRY_STATEMENT` with `try_statement.body`, `.error_name`, `.catch_body`.
+- Errors: no `catch` → `Expected token 'catch'`; no brace → `Expected token '{'`; `catch (dict e)` → `Expected 'error', but received 'dict'`; `catch (error e)` → `Expected 'as', but received ID`; `catch (error as)` → `Expected token ID, but received ')'`.
+- Keywords: `try` → `TOKEN_KW_TRY`, `catch` → `TOKEN_KW_CATCH` (in `lexer_collect_id`, after `import`).
 

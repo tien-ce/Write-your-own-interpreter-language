@@ -79,6 +79,7 @@ Every AST node represents a syntactical construct. Rather than declaring dozens 
 | `compound` | `**statements`, `statement_count` | Sequence block holding an array of statement ASTs (e.g. inside `{ ... }`). |
 | `if_statement` | `*condition`, `*body`, `*else_body` | Branching statement. `else_body` is `NULL` if no else branch is present. |
 | `while_statement` | `*condition`, `*body` | Loop statement holding a condition expression and a compound body. |
+| `try_statement` | `*body`, `char *error_name`, `*catch_body` | `AST_TRY_STATEMENT`: `try { body } catch (error as error_name) { catch_body }`. Both blocks are compounds; `error_name` is owned by the node. Line is the line of `try`. Evaluated by `eval_try_statement` (visitor.md 3.6). |
 | `function_call` | `*func_name`, `**args`, `arg_count` | Function invocation holding the function identifier string and array of argument expressions. |
 | `function_definition` | `return_type`, `*func_name`, `param_count`, `**params`, `*body` | Function signature, parameter list, and compound body. |
 | `param` | `param_type`, `*param_name` | Typed formal parameter declaration (`type name`) inside a function definition. |
@@ -111,6 +112,7 @@ Because an AST is an arbitrarily deep recursive hierarchy, deallocation must str
   - **`AST_RETURN_STATEMENT`:** Calls `ast_free(return_statement.value)` (safe if `NULL`).
   - **`AST_IF_STATEMENT`:** Calls `ast_free` on `condition`, `body`, and `else_body` (if non-NULL).
   - **`AST_WHILE_STATEMENT`:** Calls `ast_free` on `condition` and `body`.
+  - **`AST_TRY_STATEMENT`:** Calls `ast_free` on `body`, frees the `error_name` string, calls `ast_free` on `catch_body`. `ast_clone` does not need it (it only clones expressions, for assignment targets).
   - **Leaves:** Frees string payloads (`string_value`, `identifier`). `AST_BREAK_STATEMENT`, `AST_CONTINUE_STATEMENT`, `AST_INT_LITERAL`, `AST_FLOAT_LITERAL`, `AST_BOOLEAN`, `AST_NULL` and `AST_NOOP` have no child pointers or heap buffers (`ast_clone` copies `AST_NULL` like the scalar literals).
 - **Node Destruction:** Finally, frees the root node `ast` via `tracked_free(ast)`.
 

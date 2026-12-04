@@ -78,24 +78,41 @@ check("\\u written as UTF-8", to_string(string_to_bytes(accent)) == "C3A9");
 dict copy = from_json(to_string(config));
 check("round trip", to_string(copy) == to_string(config));
 
-print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
-
 // -------------------- Errors --------------------
-// Each line stops the script with the error on its right. Uncomment one to try it.
+// Each bad text raises an error; the catch prints its kind and checks its message.
 // Position counts from 0 in the JSON text.
-// from_json("{\"a\": 1,}");          // from_json: expected a string key at position 8
-// from_json("{a: 1}");               // from_json: expected a string key at position 1
-// from_json("{\"a\" 1}");            // from_json: expected ':' after a key at position 5
-// from_json("[1 2]");                // from_json: expected ',' or ']' at position 3
-// from_json("[1, \"a\"]");           // from_json: an array of int cannot contain string at position 4
-// from_json("[1, null]");            // from_json: an array cannot contain null at position 4
-// from_json("[]");                   // from_json: an empty array has no element type at position 0
-// from_json("{\"a\": [[[[1]]]]}");   // from_json: more than 4 nested containers at position 9
-// from_json("2147483648");           // from_json: number 2147483648 does not fit an int at position 0
-// from_json("1e999");                // from_json: number 1e999 does not fit a float at position 0
-// from_json("\"abc");                // from_json: missing closing quote at position 4
-// from_json("\"\\q\"");              // from_json: unknown escape '\q' at position 2
-// from_json("\"\\u0000\"");          // from_json: \u0000 cannot be stored in a string at position 1
-// from_json("{} x");                 // from_json: unexpected text after the value at position 3
-// from_json("");                     // from_json: unexpected end of text at position 0
-// dict d = from_json("[1]");         // Type mismatch in definition of 'd'. Expected dict, but got list
+void check_error(string json, string expected) {
+    try {
+        from_json(json);
+        check("no error for " + json, false);
+    } catch (error as e) {
+        check(error_to_str(e.kind) + ": " + e.message, e.message == expected);
+    }
+}
+
+check_error("{\"a\": 1,}", "from_json: expected a string key at position 8");
+check_error("{a: 1}", "from_json: expected a string key at position 1");
+check_error("{\"a\" 1}", "from_json: expected ':' after a key at position 5");
+check_error("[1 2]", "from_json: expected ',' or ']' at position 3");
+check_error("[1, \"a\"]", "from_json: an array of int cannot contain string at position 4");
+check_error("[1, null]", "from_json: an array cannot contain null at position 4");
+check_error("[]", "from_json: an empty array has no element type at position 0");
+check_error("{\"a\": [[[[1]]]]}", "from_json: more than 4 nested containers at position 9");
+check_error("2147483648", "from_json: number 2147483648 does not fit an int at position 0");
+check_error("1e999", "from_json: number 1e999 does not fit a float at position 0");
+check_error("\"abc", "from_json: missing closing quote at position 4");
+check_error("\"\\q\"", "from_json: unknown escape '\\q' at position 2");
+check_error("\"\\u0000\"", "from_json: \\u0000 cannot be stored in a string at position 1");
+check_error("{} x", "from_json: unexpected text after the value at position 3");
+check_error("", "from_json: unexpected end of text at position 0");
+
+// The parsed value must match the declared type
+try {
+    dict d = from_json("[1]");
+    check("no error for a list into a dict", false);
+} catch (error as e) {
+    check(error_to_str(e.kind) + ": " + e.message,
+          e.message == "Type mismatch in definition of 'd'. Expected dict, but got list");
+}
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));

@@ -622,10 +622,49 @@ Full example: [`examples/ti/project_1/main.ti`](../../../examples/ti/project_1/m
 
 ## 15. Runtime Errors
 
-A runtime error (wrong type, index out of range, a native that raises) **ends the script**. There is no `try` / `catch`. The host logs the message with the file and line of the code that raised it and keeps running:
+A runtime error (wrong type, index out of range, a native that raises) unwinds to the nearest enclosing `try` (15.1). Without one it **ends the script**: the host logs the message with the file and line of the code that raised it and keeps running:
 
 ```text
 [Runtime Error] Division by zero error at /home/me/project/sensors/calibration.ti:4
 ```
 
 (Only the line is shown when the script has no path.) Every section above lists the errors its operations raise. A native returns `null` instead of raising when "no value" is a normal outcome the script should handle (section 12).
+
+### 15.1 `try` / `catch`
+
+```c
+int x = 0;
+try {
+    x = 1;
+    int y = 10 / 0;                  // raises: the rest of the try block is skipped
+    x = 2;
+} catch (error as e) {
+    print(error_format(e));          // Division by zero error at main.ti:4
+    print(error_to_str(e.kind));     // division by zero
+}
+print(x);                            // 1: the script goes on after the catch
+```
+
+* Syntax: `try { ... } catch (error as <name>) { ... }`. Both blocks need braces, and every `try` has exactly one `catch`. There is no `finally` and no `throw`.
+* `try` and `catch` are keywords. `error` and `as` are not: only their place in the catch header is fixed, so they still work as variable names.
+* The catch block runs only when the try block raised an error. The error is cleared before it runs, so the catch block runs normally and may raise a new error.
+* `e` is a read-only `handle` of type `error`, visible only inside its catch block (it can be copied out: `saved = e;`). Its attributes:
+
+| Attribute | Type | Value |
+| :--- | :--- | :--- |
+| `e.kind` | `int` | Error kind. `error_to_str(e.kind)` gives its name (`"division by zero"`) |
+| `e.message` | `string` | The message an uncaught error would log |
+| `e.line` | `int` | Line where the error was raised (0 if unknown) |
+| `e.file` | `string` or `null` | File of that line; `null` when the script has no path |
+
+  Writing one (`e.kind = 1;`) raises `read-only`. The `error_*` functions are in [BUILTINS.md](BUILTINS.md), section 6.
+* Variables of the try block are gone in the catch block, like any block scope.
+* An error anywhere inside the try block is caught: in a function it calls (at any depth), the recursion limit, a native, a module's code.
+* Nesting: the innermost `try` catches first. An error raised inside a catch block goes to the next `try` out.
+* `return`, `break` and `continue` pass through `try` and `catch` unchanged: `return` in either block returns from the function, `break` / `continue` act on the enclosing loop.
+* Not caught:
+  * A stop request from the host (`ti_stop`): the script always stops.
+  * Errors of an event handler or a `ti_call` callback: the runtime consumes them on its own (`[Event Error]` / `[Call Error]`), they never reach the script's `try`.
+  * Build errors (`[Parser Error]`): the script never starts.
+
+Runnable cases: `examples/ti/try_catch.ti`.

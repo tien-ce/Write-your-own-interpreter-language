@@ -1,0 +1,219 @@
+// try/catch: catch (error as e) catches a runtime error raised anywhere inside the try block
+// Run: ./ti.out examples/ti/try_catch.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+//   e is a read-only handle of type "error", visible only inside its catch block:
+//     e.kind     int     error kind; error_to_str(e.kind) gives its name ("division by zero")
+//     e.message  string  the message an uncaught error would print
+//     e.line     int     line where the error was raised (0 for error_new)
+//     e.file     string  file of that line (null for error_new)
+//   error_format(e) gives "<message> at <file>:<line>", like an uncaught error.
+//   error_new(kind, message) makes an error value from a script.
+//   return / break / continue pass through try and catch unchanged.
+//   A stop request (ti_stop from the host) is never caught.
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- basic --------------------
+int x = 0;
+try {
+    x = 1;
+    int y = 10 / 0;                       // line 31
+    x = 2;
+} catch (error as e) {
+    check("statements after the error do not run", x == 1);
+    check("kind", error_to_str(e.kind) == "division by zero");
+    check("message", e.message == "Division by zero error");
+    check("line", e.line == 31);
+    check("file", e.file != null);
+    check("error_format", error_format(e) == e.message + " at " + e.file + ":" + to_string(e.line));
+}
+check("script continues after the catch", x == 1);
+
+int ran = 0;
+try {
+    ran = 1;
+} catch (error as e) {
+    ran = 2;
+}
+check("catch does not run without an error", ran == 1);
+
+// -------------------- scope --------------------
+// The outer try catches the 'undefined' error of the inner line that uses a name out of its scope
+try {
+    try {
+        int a = 1 / 0;
+    } catch (error as e) {
+    }
+    print(e);
+} catch (error as outer) {
+    check("e exists only inside its catch block", error_to_str(outer.kind) == "undefined name");
+}
+
+try {
+    try {
+        int inside = 1;
+        int b = 1 / 0;
+    } catch (error as e) {
+        print(inside);
+    }
+} catch (error as outer) {
+    check("variables of the try block are not visible in catch", error_to_str(outer.kind) == "undefined name");
+}
+
+// -------------------- nesting --------------------
+string order = "";
+try {
+    try {
+        int a = 1 / 0;
+    } catch (error as e) {
+        order += "inner";
+    }
+} catch (error as e) {
+    order += " outer";
+}
+check("the innermost try catches first", order == "inner");
+
+order = "";
+try {
+    try {
+        int a = 1 / 0;
+    } catch (error as e) {
+        order += "inner";
+        list int pins = [1];
+        int b = pins[5];            // line 94
+    }
+} catch (error as e) {
+    order += " outer";
+    check("an error in catch goes to the outer try", order == "inner outer" && e.line == 94);
+}
+
+// -------------------- functions --------------------
+int divide(int a, int b) {
+    return a / b;                         // line 103
+}
+
+try {
+    divide(1, 0);
+} catch (error as e) {
+    check("error raised inside a called function", e.line == 103);
+}
+check("functions still run after a caught error", divide(6, 3) == 2);
+
+int forever(int n) {
+    return forever(n + 1);
+}
+int count_down(int n) {
+    if (n == 0) {
+        return 0;
+    }
+    return count_down(n - 1);
+}
+
+try {
+    forever(0);
+} catch (error as e) {
+    check("recursion limit is catchable", e.message == "Maximum recursion depth exceeded (64)");
+}
+check("call depth is back to normal after the catch", count_down(50) == 0);
+
+// -------------------- return / break / continue --------------------
+int add(int a, int b) {
+    try {
+        int c = a / 0;
+        return c;
+    } catch (error as e) {
+        int c = a + b;
+        return c;
+    }
+}
+check("return from catch", add(2, 3) == 5);
+
+int first(int a) {
+    try {
+        return a;
+    } catch (error as e) {
+        return -1;
+    }
+    return -2;
+}
+check("return from try", first(7) == 7);
+
+string trace = "";
+for (int i = 0; i < 5; i++) {
+    try {
+        if (i == 1) {
+            continue;
+        }
+        if (i == 3) {
+            break;
+        }
+        int a = 10 / (i - 2);
+        trace += to_string(i) + " ";
+    } catch (error as e) {
+        trace += "caught ";
+    }
+}
+check("continue and break in try, error in a loop", trace == "0 caught ");
+
+int rounds = 0;
+while (rounds < 10) {
+    try {
+        int a = 1 / 0;
+    } catch (error as e) {
+        break;
+    }
+    rounds += 1;
+}
+check("break in catch", rounds == 0);
+
+// -------------------- error values --------------------
+handle saved;
+try {
+    int a = 1 / 0;
+} catch (error as e) {
+    saved = e;
+}
+check("an error can be kept after its catch", error_to_str(saved.kind) == "division by zero");
+
+handle made = error_new(14, "custom");
+check("error_new kind", error_to_str(made.kind) == "internal error");
+check("error_new message", made.message == "custom");
+check("error_new has no line or file", made.line == 0 && made.file == null);
+check("error_format without line or file", error_format(made) == "custom");
+
+try {
+    made.kind = 1;
+} catch (error as e) {
+    check("attributes are read-only", error_to_str(e.kind) == "read-only");
+}
+
+try {
+    int code = made.code;
+} catch (error as e) {
+    check("unknown attribute", error_to_str(e.kind) == "undefined name");
+}
+
+try {
+    handle bad = error_new(0, "x");
+} catch (error as e) {
+    check("error_new rejects a kind that is not an error", error_to_str(e.kind) == "value out of range");
+}
+
+try {
+    string name = error_to_str(99);
+} catch (error as e) {
+    check("error_to_str rejects an unknown kind", error_to_str(e.kind) == "value out of range");
+}
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));

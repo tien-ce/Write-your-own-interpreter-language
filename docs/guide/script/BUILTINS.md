@@ -13,6 +13,9 @@
 | `bytes_to_string(data)` | `string` | 4 |
 | `string_to_bytes(text)` | `bytes` | 4 |
 | `from_json(json)` | `dict`, `list`, or a scalar (depends on the text) | 5 |
+| `error_new(kind, message)` | `handle` (type `error`) | 6 |
+| `error_to_str(kind)` | `string` | 6 |
+| `error_format(err)` | `string` | 6 |
 
 * These names are reserved: a script cannot define its own function called `min`, `format`, `to_int`, ...
 * `print`, `delay`, `register_event`, `register_callback` and the other functions used in the examples come from the **host** (the CLI registers them in `cli/builtin/`), not from the language. Another host may provide different ones.
@@ -89,7 +92,7 @@ string line = format("port=%05d temp=%.1f id=0x%02X name=%s load=%d%%", port, te
 * Not supported: other flags (`-`, `+`, space, `#`), `*` width, length modifiers (`l`, `h`, `ll`), `%n`, `%p`, and a specification longer than 31 characters. Each one is an error, never undefined behaviour.
 
 ### 2.2 Errors
-`format` checks the whole `fmt` and the value count **before** writing anything, then checks each value's type as it writes it. Every error stops the script:
+`format` checks the whole `fmt` and the value count **before** writing anything, then checks each value's type as it writes it. Every error raises (catchable with `try`, LANGUAGE.md section 15):
 
 | Problem | Example | Message |
 | :--- | :--- | :--- |
@@ -181,7 +184,7 @@ Declare the variable with the type the text gives: `dict d = from_json("[1]");` 
 
 ### 5.2 Errors
 
-Every error stops the script and names the first problem with its position in the JSON text (counted from 0):
+Every error raises (catchable with `try`, LANGUAGE.md section 15) and names the first problem with its position in the JSON text (counted from 0):
 
 | Problem | Example | Message |
 | :--- | :--- | :--- |
@@ -200,4 +203,48 @@ Every error stops the script and names the first problem with its position in th
 
 Kinds: syntax, mixed / empty array, `null` in an array and bad strings `TI_ERR_INVALID_VALUE`; numbers out of range `TI_ERR_VALUE_OUT_OF_RANGE`; depth and counts `TI_ERR_LIMIT_EXCEEDED`.
 
-Runnable cases and every error above: `examples/ti/json.ti`.
+Runnable cases and every error above (each caught and checked): `examples/ti/json.ti`.
+
+---
+
+## 6. Error values: `error_new`, `error_to_str`, `error_format`
+
+An error value is the `e` of `catch (error as e)` (LANGUAGE.md section 15.1): a read-only `handle` of type `error` with the attributes `kind`, `message`, `line`, `file`. These functions work on it:
+
+| Function | Returns |
+| :--- | :--- |
+| `error_to_str(int kind)` | The name of an error kind: `error_to_str(e.kind)` → `"division by zero"` |
+| `error_format(handle err)` | One line, the way an uncaught error is logged without `[Runtime Error]`: `"<message> at <file>:<line>"`, `"<message> in <file>"` (no line), `"<message> at line <line>"` (no file) or `"<message>"` |
+| `error_new(int kind, string message)` | A new error value. Its `line` is 0 and its `file` is `null` (a function does not know the line it is called from). A message longer than 127 characters is cut |
+
+```c
+try {
+    dict cfg = from_json("{\"a\" 1}");
+} catch (error as e) {
+    print(error_format(e));                    // from_json: expected ':' after a key at position 5 at main.ti:2
+    if (error_to_str(e.kind) == "invalid value") {
+        print("bad JSON");
+    }
+}
+
+handle custom = error_new(9, "sensor value missing");
+print(custom.message);                         // sensor value missing
+```
+
+Kinds are plain `int` values (there are no named constants yet):
+
+| `kind` | `error_to_str(kind)` | | `kind` | `error_to_str(kind)` |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `invalid argument` | | 10 | `key not found` |
+| 2 | `out of memory` | | 11 | `limit exceeded` |
+| 3 | `stale runtime handle` | | 12 | `undefined name` |
+| 4 | `event queue full` | | 13 | `division by zero` |
+| 5 | `interrupted` | | 14 | `internal error` |
+| 6 | `type mismatch` | | 15 | `runtime error` |
+| 7 | `index out of range` | | 16 | `timeout` |
+| 8 | `value out of range` | | 17 | `read-only` |
+| 9 | `invalid value` | | 18 | `syntax error` |
+
+Errors (`value out of range`): `error_new` and `error_to_str` with a kind outside 1..18 (`error_to_str(0)` → `error_to_str: kind 0 is not an error kind`). `error_format` with anything but an error handle is a parameter type error.
+
+Runnable cases: `examples/ti/try_catch.ti`.
