@@ -153,6 +153,13 @@ void ast_free(ast_t *ast)
         ast_free(ast->value.for_statement.body);
         break;
 
+    case AST_TRY_STATEMENT:
+        /* Free the try block, the catch variable name and the catch block */
+        ast_free(ast->value.try_statement.body);
+        tracked_free(NULL, ast->value.try_statement.error_name);
+        ast_free(ast->value.try_statement.catch_body);
+        break;
+
     case AST_WHILE_STATEMENT:
         /* Free loop condition and body compound block */
         ast_free(ast->value.while_statement.condition);

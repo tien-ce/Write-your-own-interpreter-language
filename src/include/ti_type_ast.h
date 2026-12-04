@@ -33,6 +33,7 @@ typedef struct AST_STRUCT {
     AST_IF_STATEMENT,         // if (cond) { ... } else { ... }
     AST_WHILE_STATEMENT,      // while (cond) { ... }
     AST_FOR_STATEMENT,        // for (init; cond; post) { ... }
+    AST_TRY_STATEMENT,        // try { ... } catch (dict e) { ... }
     AST_RETURN_STATEMENT,     // return expr;
     AST_BREAK_STATEMENT,      // break;
     AST_CONTINUE_STATEMENT,   // continue;
@@ -183,6 +184,13 @@ typedef struct AST_STRUCT {
       struct AST_STRUCT *step;      // Assignment executed after each iteration (NULL if omitted)
       struct AST_STRUCT *body;      // Compound node
     } for_statement;
+
+    /* Try statement: try { body } catch (error as error_name) { catch_body } */
+    struct {
+      struct AST_STRUCT *body;       // Compound run first
+      char *error_name;              // Name of the catch variable, bound to the error handle in catch_body
+      struct AST_STRUCT *catch_body; // Compound run only when body raised a runtime error
+    } try_statement;
 
     struct {
       struct AST_STRUCT *condition; // Point to expression node

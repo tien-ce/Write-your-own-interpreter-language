@@ -70,6 +70,8 @@ value_t *visitor_visit(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         return eval_function_definition(rt, ctx, node);
     case AST_FOR_STATEMENT:
         return eval_for_statement(rt, ctx, node);
+    case AST_TRY_STATEMENT:
+        return eval_try_statement(rt, ctx, node);
     case AST_RETURN_STATEMENT:
         return eval_return_statement(rt, ctx, node);
     case AST_BREAK_STATEMENT:

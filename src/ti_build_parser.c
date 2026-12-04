@@ -16,6 +16,7 @@ static type_spec_t parser_parse_type(parser_t *parser);
 static int parser_hex_digit(char c);
 static char *parser_take_identifier(parser_t *parser);
 static void parser_eat(parser_t *parser, int expected_type);
+static void parser_eat_word(parser_t *parser, const char *word);
 static ast_t *parser_parse_statement(parser_t *parser);
 static ast_t *parser_parse_statements(parser_t *parser);
 static ast_t *parser_parse_main_program(parser_t *parser);
@@ -30,6 +31,7 @@ static ast_t *parser_parse_assignment(parser_t *parser, ast_t *target);
 static ast_t *parser_parse_assignment_expr(parser_t *parser, ast_t *target);
 static bool parser_is_update_token(int token_type);
 static ast_t *parser_parse_for_statement(parser_t *parser);
+static ast_t *parser_parse_try_statement(parser_t *parser);
 static void *parser_check_alloc(parser_t *parser, void *ptr);
 static void parser_parse_args(parser_t *parser, ast_t ***args, int *arg_count);
 static ast_t *parser_parse_function_call(parser_t *parser, char *func_name);
@@ -285,6 +287,29 @@ static void parser_eat(parser_t *parser, int expected_type)
 }
 
 /**
+ * @brief Consume an identifier token whose text must be exactly @p word (a contextual word such as 'as').
+ * @param parser Pointer to parser.
+ * @param word Required identifier text.
+ */
+static void parser_eat_word(parser_t *parser, const char *word)
+{
+    /* The word is not a keyword, so it arrives as TOKEN_ID and only its text is checked */
+    if (parser->current_token->type == TOKEN_ID && strcmp(parser->current_token->value, word) == 0) {
+        parser_eat(parser, TOKEN_ID); // Eat <word>
+        return;
+    }
+
+    /* Any other token: report the word that was expected */
+    ti_log("[Parser Error] Unexpected token %s ('%s') at " TI_BUILD_AT_FMT "\n",
+           token_to_str(parser->current_token->type),
+           parser->current_token->value ? parser->current_token->value : "<eof>",
+           TI_BUILD_AT_ARGS(parser->lexer, parser->lexer->line_num));
+    ti_log_line(parser->lexer->line);
+    ti_log("Expected '%s', but received %s\n", word, token_to_str(parser->current_token->type));
+    lexer_abort(parser->lexer);
+}
+
+/**
  * @brief Parse a single statement.
  * @param parser Pointer to parser.
  * @return AST node for parsed statement.
@@ -327,6 +352,8 @@ static ast_t *parser_parse_statement(parser_t *parser)
         return parser_parse_continue_statement(parser);
     case TOKEN_KW_IMPORT:
         return parser_parse_import_statement(parser);
+    case TOKEN_KW_TRY:
+        return parser_parse_try_statement(parser);
     default:
         ti_log("[Parser Error] Unexpected statement starting with %s ('%s') at " TI_BUILD_AT_FMT "\n",
                token_to_str(parser->current_token->type),
@@ -1455,6 +1482,40 @@ static ast_t *parser_parse_for_statement(parser_t *parser)
     for_node->value.for_statement.step = step;
     for_node->value.for_statement.body = body;
     return for_node;
+}
+
+/**
+ * @brief Parse try statement: try { body } catch (error as name) { catch_body }.
+ * Both blocks must be compounds; the catch variable is always an error handle.
+ * @param parser Pointer to parser.
+ * @return AST try node.
+ */
+/* try <compound> catch (error as <ID>) <compound> */
+static ast_t *parser_parse_try_statement(parser_t *parser)
+{
+    /* Report the statement at the line of 'try', not at the end of the catch block */
+    int line = parser->lexer->line_num;
+
+    /* Try block */
+    parser_eat(parser, TOKEN_KW_TRY);   // Eat 'try'
+    ast_t *body = parser_parse_statements(parser);
+
+    /* Catch header: 'error' and 'as' are plain identifiers, not keywords, so scripts may still use them as names */
+    parser_eat(parser, TOKEN_KW_CATCH); // Eat 'catch'
+    parser_eat(parser, TOKEN_LPAREN);   // Eat '('
+    parser_eat_word(parser, "error");   // Eat 'error'
+    parser_eat_word(parser, "as");      // Eat 'as'
+    char *error_name = parser_take_identifier(parser);
+    parser_eat(parser, TOKEN_RPAREN);   // Eat ')'
+
+    /* Catch block */
+    ast_t *catch_body = parser_parse_statements(parser);
+
+    ast_t *try_node = ast_init(parser->alloc_list, AST_TRY_STATEMENT, line);
+    try_node->value.try_statement.body = body;
+    try_node->value.try_statement.error_name = error_name;
+    try_node->value.try_statement.catch_body = catch_body;
+    return try_node;
 }
 
 /* -------------------- Public Functions -------------------- */

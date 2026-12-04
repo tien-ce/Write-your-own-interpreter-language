@@ -216,6 +216,8 @@ static token_t *lexer_collect_id(lexer_t *lexer)
     if (strcmp(value, "break") == 0)    { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_BREAK, NULL); }
     if (strcmp(value, "continue") == 0) { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_CONTINUE, NULL); }
     if (strcmp(value, "import") == 0)   { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_IMPORT, NULL); }
+    if (strcmp(value, "try") == 0)      { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_TRY, NULL); }
+    if (strcmp(value, "catch") == 0)    { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_CATCH, NULL); }
 
     /* Match the null literal (the value of nothing, e.g. a native that failed) */
     if (strcmp(value, "null") == 0)     { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_NULL, NULL); }

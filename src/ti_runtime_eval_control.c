@@ -1,5 +1,7 @@
+#include "include/ti_runtime.h"
 #include "include/ti_runtime_context.h"
 #include "include/ti_runtime_visitor.h"
+#include "include/ti_runtime_error.h"
 #include "include/tracked_memory.h"
 #include "include/debug.h"
 #include "TienInterpreter.h"
@@ -232,6 +234,88 @@ value_t *eval_for_statement(ti_runtime_t *rt, context_t *ctx, ast_t *node)
 out:
     /* Single cleanup point: the loop scope and any payload still held by it */
     context_free(&rt->alloc_list, loop_ctx);
+    return result;
+}
+
+/**
+ * @brief Execute a try statement: try { body } catch (error as name) { catch_body }.
+ * The catch block owns one scope (child of ctx) holding the error handle, so it is not visible after it.
+ * @param rt Pointer to active runtime instance.
+ * @param ctx Pointer to context.
+ * @param node Try statement AST node.
+ * @return TI_VAL_OK on success or after a caught error, NULL on failure or cancellation.
+ */
+value_t *eval_try_statement(ti_runtime_t *rt, context_t *ctx, ast_t *node)
+{
+    /* Step 1: run the body in its own scope; return/break/continue are handed to ctx like an if body */
+    if (visitor_execute_body(rt, ctx, node->value.try_statement.body)) {
+        return TI_VAL_OK;
+    }
+
+    /* Step 2: a stop request is never caught; without a recorded error there is nothing to catch */
+    if (__atomic_load_n(&rt->is_interrupted, __ATOMIC_RELAXED) || rt->status != TI_RT_ERROR) {
+        return NULL;
+    }
+
+    /* Step 3: copy the error while rt->error still holds it; on failure the original error keeps unwinding */
+    value_t *err_val = ti_error_handle_new(rt->error.kind, rt->error.line, rt->error.path, rt->error.message);
+    if (err_val == NULL) {
+        return NULL;
+    }
+
+    /* Step 4: clear the error before the catch body, otherwise its first safe point would unwind again */
+    rt->status = TI_RT_OK;
+    rt->error.kind = TI_OK;
+    rt->error.line = 0;
+    rt->error.path = NULL;
+    rt->error.message[0] = '\0';
+
+    /* Step 5: catch scope holding the error variable */
+    value_t *result = NULL;
+    char *error_name = NULL;
+    context_t *catch_ctx = context_init(&rt->alloc_list);
+    if (catch_ctx == NULL) {
+        ti_raise(rt, TI_ERR_NO_MEMORY, node->line, "Cannot allocate catch scope");
+        goto out;
+    }
+    catch_ctx->parent = ctx;
+
+    /* The scope owns the name and the value only on TI_OK */
+    error_name = tracked_strdup(&rt->alloc_list, node->value.try_statement.error_name);
+    ti_status_t status = (error_name != NULL)
+                             ? context_add_variable(&rt->alloc_list, catch_ctx, error_name, err_val)
+                             : TI_ERR_NO_MEMORY;
+    if (status != TI_OK) {
+        ti_raise(rt, status, node->line, "Cannot bind catch variable '%s': %s",
+                 node->value.try_statement.error_name, ti_err_to_str(status));
+        goto out;
+    }
+    error_name = NULL;
+    err_val = NULL;
+
+    /* Step 6: run the catch statements directly in the catch scope, so they see the error variable */
+    value_t *catch_result = visitor_visit(rt, catch_ctx, node->value.try_statement.catch_body);
+    if (catch_result == NULL) {
+        goto out; // A new error raised in the catch body unwinds to an outer try
+    }
+    val_free(catch_result);
+
+    /* Hand return/break/continue raised in the catch body to the enclosing scope */
+    if (catch_ctx->flow_state != FLOW_NORMAL) {
+        ctx->flow_state = catch_ctx->flow_state;
+        ctx->return_value = catch_ctx->return_value;
+        catch_ctx->return_value = NULL;
+        catch_ctx->flow_state = FLOW_NORMAL;
+    }
+    result = TI_VAL_OK;
+
+out:
+    /* Single cleanup point: the catch scope (with the error variable) and anything not handed over */
+    if (catch_ctx != NULL) {
+        context_free(&rt->alloc_list, catch_ctx);
+    }
+    tracked_free(&rt->alloc_list, error_name);
+    val_free(err_val);
     return result;
 }
 

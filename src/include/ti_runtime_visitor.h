@@ -77,6 +77,17 @@ value_t *eval_while_statement(ti_runtime_t *rt, context_t *ctx, ast_t *node);
 value_t *eval_for_statement(ti_runtime_t *rt, context_t *ctx, ast_t *node);
 
 /**
+ * @brief Evaluate a try statement node: try { body } catch (error as name) { catch_body }.
+ * A runtime error raised in body is cleared and bound to name as an error handle while catch_body runs.
+ * A stop request (ti_stop) is never caught.
+ * @param rt Pointer to active runtime instance.
+ * @param ctx Pointer to active execution context scope.
+ * @param node Pointer to try statement AST node.
+ * @return TI_VAL_OK on success (body succeeded or the error was caught), NULL on failure.
+ */
+value_t *eval_try_statement(ti_runtime_t *rt, context_t *ctx, ast_t *node);
+
+/**
  * @brief Evaluate a compound statement block node.
  * @param rt Pointer to active runtime instance.
  * @param ctx Pointer to active execution context scope.

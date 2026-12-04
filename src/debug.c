@@ -30,6 +30,8 @@ const char *token_type_to_str(int type)
     case TOKEN_KW_RETURN: return "TOKEN_KW_RETURN";
     case TOKEN_KW_BREAK:  return "TOKEN_KW_BREAK";
     case TOKEN_KW_CONTINUE: return "TOKEN_KW_CONTINUE";
+    case TOKEN_KW_TRY:    return "TOKEN_KW_TRY";
+    case TOKEN_KW_CATCH:  return "TOKEN_KW_CATCH";
     case TOKEN_KW_NULL:   return "TOKEN_KW_NULL";
     case TOKEN_EQUALS:    return "TOKEN_EQUALS";
     case TOKEN_DEQUALS:   return "TOKEN_DEQUALS";
@@ -93,6 +95,7 @@ const char *ast_type_to_str(int type)
     case AST_IF_STATEMENT:        return "AST_IF_STATEMENT";
     case AST_WHILE_STATEMENT:     return "AST_WHILE_STATEMENT";
     case AST_FOR_STATEMENT:       return "AST_FOR_STATEMENT";
+    case AST_TRY_STATEMENT:       return "AST_TRY_STATEMENT";
     case AST_RETURN_STATEMENT:    return "AST_RETURN_STATEMENT";
     case AST_BREAK_STATEMENT:     return "AST_BREAK_STATEMENT";
     case AST_CONTINUE_STATEMENT:  return "AST_CONTINUE_STATEMENT";
