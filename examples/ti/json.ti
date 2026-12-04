@@ -1,0 +1,101 @@
+// JSON text to TI values: from_json(json) parses a whole JSON text (to_string goes the other way)
+// Run: ./ti.out examples/ti/json.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+//   object  -> dict           a repeated key keeps the last value
+//   array   -> list <type>    all elements one type; ints and floats together give list float
+//   number  -> int            without '.' or exponent, must fit an int
+//              float          with '.' or exponent, must fit a float
+//   string  -> string         escapes \" \\ \/ \b \f \n \r \t \uXXXX (written as UTF-8)
+//   true / false -> bool,  null -> null (allowed as a dict value, not inside an array)
+// Limits are the language's: 4 nested containers, 1024 elements per array, 1024 keys per object.
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- object --------------------
+dict device = from_json("{\"name\": \"pump\", \"id\": 7, \"temp\": 23.5, \"on\": true, \"note\": null}");
+check("string value", device["name"] == "pump");
+check("int value", device["id"] == 7);
+check("float value", device["temp"] == 23.5);
+check("bool value", device["on"] == true);
+check("null value", device["note"] == null);
+check("whitespace and newlines are ignored", to_string(from_json(" {\n  \"a\" : 1\n} ")) == "{\"a\":1}");
+check("repeated key keeps the last value", to_string(from_json("{\"a\": 1, \"a\": \"x\"}")) == "{\"a\":\"x\"}");
+check("empty object", to_string(from_json("{}")) == "{}");
+
+// -------------------- array --------------------
+list int pins = from_json("[4, 5, 12]");
+check("list int", pins.len() == 3 && pins[2] == 12);
+list string names = from_json("[\"a\", \"b\"]");
+check("list string", names[1] == "b");
+list float levels = from_json("[1, 2.5, -3]");
+check("ints and floats give list float", levels[0] == 1.0 && levels[2] == -3.0);
+
+// -------------------- nesting --------------------
+// Array of objects
+list dict stations = from_json("[{\"id\": 1, \"name\": \"A\"}, {\"id\": 2, \"name\": \"B\"}]");
+check("array of objects", stations[1]["id"] == 2 && stations[0]["name"] == "A");
+
+// Object of arrays: each value keeps its own type
+dict config = from_json("{\"pins\": [4, 5], \"names\": [\"in\", \"out\"], \"retry\": 3}");
+list int config_pins = config["pins"];
+list string config_names = config["names"];
+check("object of arrays", config_pins[1] == 5 && config_names[0] == "in" && config["retry"] == 3);
+
+// Array of arrays: the inner arrays may have different element types
+list list grid = from_json("[[1, 2], [\"a\"]]");
+list int row = grid[0];
+check("array of arrays", row[1] == 2);
+
+// 4 levels is the limit
+dict deep = from_json("{\"a\": {\"b\": {\"c\": [1]}}}");
+check("4 nested containers", to_string(deep) == "{\"a\":{\"b\":{\"c\":[1]}}}");
+
+// -------------------- numbers --------------------
+int big = from_json("2147483647");
+check("int max", big == 2147483647);
+float scaled = from_json("1.5e2");
+check("exponent gives float", scaled == 150.0);
+
+// -------------------- strings --------------------
+string escaped = from_json("\"line1\\nline2\\t\\\"q\\\"\"");
+check("escapes", escaped == "line1\nline2\t\"q\"");
+string accent = from_json("\"\\u00e9\"");
+check("\\u written as UTF-8", to_string(string_to_bytes(accent)) == "C3A9");
+
+// -------------------- round trip --------------------
+// to_string writes JSON, from_json reads it back
+dict copy = from_json(to_string(config));
+check("round trip", to_string(copy) == to_string(config));
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
+
+// -------------------- Errors --------------------
+// Each line stops the script with the error on its right. Uncomment one to try it.
+// Position counts from 0 in the JSON text.
+// from_json("{\"a\": 1,}");          // from_json: expected a string key at position 8
+// from_json("{a: 1}");               // from_json: expected a string key at position 1
+// from_json("{\"a\" 1}");            // from_json: expected ':' after a key at position 5
+// from_json("[1 2]");                // from_json: expected ',' or ']' at position 3
+// from_json("[1, \"a\"]");           // from_json: an array of int cannot contain string at position 4
+// from_json("[1, null]");            // from_json: an array cannot contain null at position 4
+// from_json("[]");                   // from_json: an empty array has no element type at position 0
+// from_json("{\"a\": [[[[1]]]]}");   // from_json: more than 4 nested containers at position 9
+// from_json("2147483648");           // from_json: number 2147483648 does not fit an int at position 0
+// from_json("1e999");                // from_json: number 1e999 does not fit a float at position 0
+// from_json("\"abc");                // from_json: missing closing quote at position 4
+// from_json("\"\\q\"");              // from_json: unknown escape '\q' at position 2
+// from_json("\"\\u0000\"");          // from_json: \u0000 cannot be stored in a string at position 1
+// from_json("{} x");                 // from_json: unexpected text after the value at position 3
+// from_json("");                     // from_json: unexpected end of text at position 0
+// dict d = from_json("[1]");         // Type mismatch in definition of 'd'. Expected dict, but got list

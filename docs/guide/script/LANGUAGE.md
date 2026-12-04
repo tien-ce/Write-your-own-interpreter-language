@@ -449,6 +449,7 @@ print(to_string(grid));          // [[1,2],[3,4]]
 * The output is compact (no spaces or newlines), ready to publish over MQTT or HTTP.
 * A float that is NaN or infinity has no JSON form and raises an error; the math built-ins never produce one.
 * Because inserting copies (section 9), build the object **after** the values are final, or set the field again: changing `a` after `stations` was built does not change `payload`.
+* Reading JSON text back into values is `from_json` ([BUILTINS.md](BUILTINS.md), section 5): `dict d = from_json(text);`.
 
 ---
 

@@ -12,6 +12,7 @@
 | `pow sqrt exp log log10 sin cos tan atan2 pi floor ceil round abs min max` | `float` / `int` | 3 |
 | `bytes_to_string(data)` | `string` | 4 |
 | `string_to_bytes(text)` | `bytes` | 4 |
+| `from_json(json)` | `dict`, `list`, or a scalar (depends on the text) | 5 |
 
 * These names are reserved: a script cannot define its own function called `min`, `format`, `to_int`, ...
 * `print`, `delay`, `register_event`, `register_callback` and the other functions used in the examples come from the **host** (the CLI registers them in `cli/builtin/`), not from the language. Another host may provide different ones.
@@ -40,7 +41,7 @@ bool on = to_bool("true");        // true
 * **Out of range is an error:** a string or float that does not fit an `int`, or a float string that overflows, is `TI_ERR_VALUE_OUT_OF_RANGE`. `to_float("nan")` and `to_float("inf")` are `TI_ERR_INVALID_VALUE`: a script never holds NaN or infinity.
 * `to_int(text, base)`: the base needs a string value (`to_int(5, 16)` is `TI_ERR_TYPE_MISMATCH`), and a base outside `2..36` is `TI_ERR_VALUE_OUT_OF_RANGE`.
 * `to_string`, `to_float` and `to_bool` take exactly one argument of any type; `to_int` takes one or two.
-* JSON rules of `to_string` for lists and dicts: [LANGUAGE.md](LANGUAGE.md), section 10.
+* JSON rules of `to_string` for lists and dicts: [LANGUAGE.md](LANGUAGE.md), section 10. The other direction, JSON text to values, is `from_json` (section 5).
 * Error message: `to_int cannot convert "12abc": invalid value` (the text is shown up to 32 characters).
 
 ---
@@ -142,3 +143,61 @@ bytes tx = string_to_bytes("AT");     // x"41 54"
 
 * A `0x00` stays in the string's buffer, but string operations such as `print` and `==` stop at it, so `bytes_to_string(x"48 49 00 5A")` reads as `"HI"`. Copying that string into a variable also keeps only the text before the `0x00`.
 * `to_string(bytes)` is different: it gives the **hex** text (`"4142"`) for logging.
+
+---
+
+## 5. `from_json(json)`
+
+Parses a whole JSON text into TI values, the reverse of `to_string` on a list or dict. The parser is part of the language (no external library), so it works on every host.
+
+```c
+dict cfg = from_json("{\"pins\": [4, 5], \"name\": \"pump\", \"on\": true}");
+list int pins = cfg["pins"];                  // [4, 5]
+
+list dict stations = from_json("[{\"id\": 1}, {\"id\": 2}]");
+int id = stations[1]["id"];                   // 2
+
+dict copy = from_json(to_string(cfg));        // round trip
+```
+
+Declare the variable with the type the text gives: `dict d = from_json("[1]");` is a type mismatch, like any other definition.
+
+### 5.1 JSON to TI
+
+| JSON | TI value | Rules |
+| :--- | :--- | :--- |
+| object `{...}` | `dict` | Values may have different types. A repeated key keeps the **last** value, whatever its type |
+| array `[...]` | `list <type>` | The first element fixes the type and every element must have it (lists are homogeneous). Numbers mix: if any element is a float, ints become floats (`[1, 2.5]` → `list float` `[1.0, 2.5]`). Inner arrays may differ (`[[1], ["a"]]` is a `list list`) |
+| number without `.` or exponent | `int` | Must fit an `int` |
+| number with `.` or exponent | `float` | Must fit a `float`. A value too small for a float becomes `0.0` |
+| string | `string` | Escapes `\"` `\\` `\/` `\b` `\f` `\n` `\r` `\t` and `\uXXXX`; `\u` is written as UTF-8, a surrogate pair as one 4-byte character (`"\u00e9"` → bytes `C3 A9`) |
+| `true` / `false` | `bool` | |
+| `null` | `null` | Allowed as a dict value, **not** inside an array (a list cannot hold `null`) |
+
+* The top level may be any value: `int n = from_json("42");`.
+* Whitespace (space, tab, newline, carriage return) is allowed between tokens; nothing else may follow the value.
+* The JSON is strict: no comments, no trailing comma, no single quotes, no unquoted keys, no leading zeros (`01`), no `NaN` / `Infinity`.
+* Limits are the language's: at most 4 nested containers (section 8 of LANGUAGE.md), 1024 elements per array, 1024 keys per object.
+
+### 5.2 Errors
+
+Every error stops the script and names the first problem with its position in the JSON text (counted from 0):
+
+| Problem | Example | Message |
+| :--- | :--- | :--- |
+| Syntax | `from_json("{\"a\": 1,}")` | `from_json: expected a string key at position 8` |
+| Syntax | `from_json("[1 2]")` | `from_json: expected ',' or ']' at position 3` |
+| Mixed array | `from_json("[1, \"a\"]")` | `from_json: an array of int cannot contain string at position 4` |
+| `null` in an array | `from_json("[1, null]")` | `from_json: an array cannot contain null at position 4` |
+| Empty array (no element type) | `from_json("[]")` | `from_json: an empty array has no element type at position 0` |
+| Too deep | `from_json("{\"a\": [[[[1]]]]}")` | `from_json: more than 4 nested containers at position 9` |
+| Too many elements / keys | 1025 elements | `from_json: an array has more than 1024 elements at position ...` |
+| Number out of range | `from_json("2147483648")` | `from_json: number 2147483648 does not fit an int at position 0` |
+| Bad string | `from_json("\"\\q\"")` | `from_json: unknown escape '\q' at position 2` |
+| `\u0000` (a TI string ends at the first NUL) | `from_json("\"\\u0000\"")` | `from_json: \u0000 cannot be stored in a string at position 1` |
+| Text after the value | `from_json("{} x")` | `from_json: unexpected text after the value at position 3` |
+| Empty text | `from_json("")` | `from_json: unexpected end of text at position 0` |
+
+Kinds: syntax, mixed / empty array, `null` in an array and bad strings `TI_ERR_INVALID_VALUE`; numbers out of range `TI_ERR_VALUE_OUT_OF_RANGE`; depth and counts `TI_ERR_LIMIT_EXCEEDED`.
+
+Runnable cases and every error above: `examples/ti/json.ti`.

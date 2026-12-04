@@ -30,6 +30,9 @@ void ti_runtime_builtin_math_register(void);
 /** @brief Register on_exit. */
 void ti_runtime_builtin_lifecycle_register(void);
 
+/** @brief Register from_json. */
+void ti_runtime_builtin_json_register(void);
+
 /* -------------------- Value Type Methods -------------------- */
 
 /**
