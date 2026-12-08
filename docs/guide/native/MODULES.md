@@ -12,7 +12,7 @@ Nothing is copied into the builtin table: the module stays in its `static const`
 
 | Field | Meaning |
 | :--- | :--- |
-| `name` | Name used by `import`. Must not be empty and must be unique. |
+| `name` | Name used by `import`. Must not be empty and must be unique. `error` is taken by the language's own module (registered by `ti_create`). |
 | `funcs`, `func_count` | `ti_builtin_def_t` rows called as `module.f(args)`, without self (`argv[0]` is the first argument). |
 | `consts`, `const_count` | `ti_module_const_t { name, value }` rows read as `module.NAME`. |
 
@@ -35,7 +35,7 @@ Build each constant row with a helper (`val_new_*` allocates, so it cannot be us
 
 | Function | Use |
 | :--- | :--- |
-| `ti_register_module(&module)` | Make it importable. `false` for `NULL`, an empty name, a duplicate name, or a full registry (`TI_MAX_MODULES`, default 16). |
+| `ti_register_module(&module)` | Make it importable. `false` for `NULL`, an empty name, a duplicate name, or a full registry (`TI_MAX_MODULES`, default 16; the core module `error` uses one slot). |
 | `ti_module_native_find(name)` | Registered module or `NULL` (script modules are never in this registry). |
 | `ti_module_find_func(module, name)` | Function row or `NULL`. |
 | `ti_module_find_const(module, name)` | Constant row or `NULL`. |

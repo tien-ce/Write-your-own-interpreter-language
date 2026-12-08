@@ -13,12 +13,10 @@
 | `bytes_to_string(data)` | `string` | 4 |
 | `string_to_bytes(text)` | `bytes` | 4 |
 | `from_json(json)` | `dict`, `list`, or a scalar (depends on the text) | 5 |
-| `error_new(kind, message)` | `handle` (type `error`) | 6 |
-| `error_to_str(kind)` | `string` | 6 |
-| `error_format(err)` | `string` | 6 |
 | `throw(err)` | does not return: raises `err` | 6 |
 
 * These names are reserved: a script cannot define its own function called `min`, `format`, `to_int`, ...
+* The language also has one core module, `error` (section 6): `import error;` on every host.
 * `print`, `delay`, `register_event`, `register_callback` and the other functions used in the examples come from the **host** (the CLI registers them in `cli/builtin/`), not from the language. Another host may provide different ones.
 
 ---
@@ -208,45 +206,53 @@ Runnable cases and every error above (each caught and checked): `examples/ti/jso
 
 ---
 
-## 6. Error values: `error_new`, `error_to_str`, `error_format`, `throw`
+## 6. Errors: `throw` and the module `error`
 
-An error value is the `e` of `catch (error as e)` (LANGUAGE.md section 15.1): a read-only `handle` of type `error` with the attributes `kind`, `message`, `line`, `file`. These functions work on it:
-
-| Function | Returns |
-| :--- | :--- |
-| `error_to_str(int kind)` | The name of an error kind: `error_to_str(e.kind)` → `"division by zero"` |
-| `error_format(handle err)` | One line, the way an uncaught error is logged without `[Runtime Error]`: `"<message> at <file>:<line>"`, `"<message> in <file>"` (no line), `"<message> at line <line>"` (no file) or `"<message>"` |
-| `error_new(int kind, string message)` | A new error value. Its `line` is 0 and its `file` is `null` (a function does not know the line it is called from). A message longer than 127 characters is cut |
-| `throw(handle err)` | Nothing: raises a new error with `err`'s `kind` and `message`, at the line and file of the `throw` call. `throw(e)` in a catch rethrows. Details: LANGUAGE.md section 15.2 |
+An error value is the `e` of `catch (error as e)` (LANGUAGE.md section 15.1): a read-only `handle` of type `error` with the attributes `kind`, `message`, `line`, `file`. Catching, reading `e`, and rethrowing with `throw(e)` need no import. Creating errors and naming kinds go through the core module `error`, which every host has:
 
 ```c
+import error;
+```
+
+| Name | Global or `error.` | Returns |
+| :--- | :--- | :--- |
+| `throw(handle err)` | global | Nothing: raises a new error with `err`'s `kind` and `message`, at the line and file of the `throw` call. `throw(e)` in a catch rethrows. Details: LANGUAGE.md section 15.2 |
+| `error.new(int kind, string message)` | module | A new error value. Its `line` is 0 and its `file` is `null` (a function does not know the line it is called from). A message longer than 127 characters is cut |
+| `error.to_str(int kind)` | module | The name of an error kind: `error.to_str(error.DIV_ZERO)` → `"division by zero"` |
+| `error.format(handle err)` | module | One line, the way an uncaught error is logged without `[Runtime Error]`: `"<message> at <file>:<line>"`, `"<message> in <file>"` (no line), `"<message> at line <line>"` (no file) or `"<message>"` |
+| `error.<KIND>` | module | The `int` of a kind (table below), for `e.kind == error.DIV_ZERO` and `error.new(error.INVALID_VALUE, ...)`. Read-only: `error.DIV_ZERO = 1;` raises `Cannot set 'DIV_ZERO' of module error: read-only` |
+
+```c
+import error;
+
 try {
     dict cfg = from_json("{\"a\" 1}");
 } catch (error as e) {
-    print(error_format(e));                    // from_json: expected ':' after a key at position 5 at main.ti:2
-    if (error_to_str(e.kind) == "invalid value") {
+    print(error.format(e));                    // from_json: expected ':' after a key at position 5 at main.ti:4
+    if (e.kind == error.INVALID_VALUE) {
         print("bad JSON");
     }
 }
 
-handle custom = error_new(9, "sensor value missing");
-print(custom.message);                         // sensor value missing
+throw(error.new(error.VALUE_OUT_OF_RANGE, "sensor value is negative"));
 ```
 
-Kinds are plain `int` values (there are no named constants yet):
+`catch (error as e)` still works after `import error;`: in the catch header `error` is a fixed word, not the module variable.
 
-| `kind` | `error_to_str(kind)` | | `kind` | `error_to_str(kind)` |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | `invalid argument` | | 10 | `key not found` |
-| 2 | `out of memory` | | 11 | `limit exceeded` |
-| 3 | `stale runtime handle` | | 12 | `undefined name` |
-| 4 | `event queue full` | | 13 | `division by zero` |
-| 5 | `interrupted` | | 14 | `internal error` |
-| 6 | `type mismatch` | | 15 | `runtime error` |
-| 7 | `index out of range` | | 16 | `timeout` |
-| 8 | `value out of range` | | 17 | `read-only` |
-| 9 | `invalid value` | | 18 | `syntax error` |
+Kinds (the values of `ti_status_t`, `TI_ERR_<KIND>` in C):
 
-Errors (`value out of range`): `error_new` and `error_to_str` with a kind outside 1..18 (`error_to_str(0)` → `error_to_str: kind 0 is not an error kind`). `error_format` and `throw` with anything but an error handle is a parameter type error.
+| Constant | `int` | `error.to_str` | | Constant | `int` | `error.to_str` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `INVALID_ARG` | 1 | `invalid argument` | | `KEY_NOT_FOUND` | 10 | `key not found` |
+| `NO_MEMORY` | 2 | `out of memory` | | `LIMIT_EXCEEDED` | 11 | `limit exceeded` |
+| `STALE_HANDLE` | 3 | `stale runtime handle` | | `UNDEFINED` | 12 | `undefined name` |
+| `QUEUE_FULL` | 4 | `event queue full` | | `DIV_ZERO` | 13 | `division by zero` |
+| `INTERRUPTED` | 5 | `interrupted` | | `INTERNAL` | 14 | `internal error` |
+| `TYPE_MISMATCH` | 6 | `type mismatch` | | `RUNTIME` | 15 | `runtime error` |
+| `INDEX_OUT_OF_RANGE` | 7 | `index out of range` | | `TIMEOUT` | 16 | `timeout` |
+| `VALUE_OUT_OF_RANGE` | 8 | `value out of range` | | `READ_ONLY` | 17 | `read-only` |
+| `INVALID_VALUE` | 9 | `invalid value` | | `SYNTAX` | 18 | `syntax error` |
+
+Errors (`VALUE_OUT_OF_RANGE`): `error.new` and `error.to_str` with a kind outside 1..18 (`error.to_str(0)` → `error.to_str: kind 0 is not an error kind`). `error.format` and `throw` with anything but an error handle is a parameter type error.
 
 Runnable cases: `examples/ti/try_catch.ti`.

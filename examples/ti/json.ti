@@ -9,6 +9,8 @@
 //   true / false -> bool,  null -> null (allowed as a dict value, not inside an array)
 // Limits are the language's: 4 nested containers, 1024 elements per array, 1024 keys per object.
 
+import error;
+
 int passed = 0;
 int failed = 0;
 
@@ -86,7 +88,7 @@ void check_error(string json, string expected) {
         from_json(json);
         check("no error for " + json, false);
     } catch (error as e) {
-        check(error_to_str(e.kind) + ": " + e.message, e.message == expected);
+        check(error.to_str(e.kind) + ": " + e.message, e.message == expected);
     }
 }
 
@@ -111,7 +113,7 @@ try {
     dict d = from_json("[1]");
     check("no error for a list into a dict", false);
 } catch (error as e) {
-    check(error_to_str(e.kind) + ": " + e.message,
+    check(error.to_str(e.kind) + ": " + e.message,
           e.message == "Type mismatch in definition of 'd'. Expected dict, but got list");
 }
 

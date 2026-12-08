@@ -2,15 +2,20 @@
 // Run: ./ti.out examples/ti/try_catch.ti
 // Every case prints [ok] or [FAIL], and the last line counts them.
 //   e is a read-only handle of type "error", visible only inside its catch block:
-//     e.kind     int     error kind; error_to_str(e.kind) gives its name ("division by zero")
+//     e.kind     int     error kind, compared with the constants error.DIV_ZERO, error.INVALID_VALUE, ...
 //     e.message  string  the message an uncaught error would print
-//     e.line     int     line where the error was raised (0 for error_new)
-//     e.file     string  file of that line (null for error_new)
-//   error_format(e) gives "<message> at <file>:<line>", like an uncaught error.
-//   error_new(kind, message) makes an error value from a script.
-//   throw(err) raises err's kind and message as a new error, at the line and file of the throw call.
+//     e.line     int     line where the error was raised (0 for error.new)
+//     e.file     string  file of that line (null for error.new)
+//   import error; gives the kind constants and error.new / error.to_str / error.format:
+//     error.new(kind, message) makes an error value from a script.
+//     error.to_str(kind) gives the name of a kind ("division by zero").
+//     error.format(e) gives "<message> at <file>:<line>", like an uncaught error.
+//   throw(err) is global (no import): it raises err's kind and message as a new error,
+//   at the line and file of the throw call.
 //   return / break / continue pass through try and catch unchanged.
 //   A stop request (ti_stop from the host) is never caught.
+
+import error;
 
 int passed = 0;
 int failed = 0;
@@ -29,15 +34,15 @@ void check(string name, bool ok) {
 int x = 0;
 try {
     x = 1;
-    int y = 10 / 0;                       // line 32
+    int y = 10 / 0;                       // line 37
     x = 2;
 } catch (error as e) {
     check("statements after the error do not run", x == 1);
-    check("kind", error_to_str(e.kind) == "division by zero");
+    check("kind", e.kind == error.DIV_ZERO);
     check("message", e.message == "Division by zero error");
-    check("line", e.line == 32);
+    check("line", e.line == 37);
     check("file", e.file != null);
-    check("error_format", error_format(e) == e.message + " at " + e.file + ":" + to_string(e.line));
+    check("error.format", error.format(e) == e.message + " at " + e.file + ":" + to_string(e.line));
 }
 check("script continues after the catch", x == 1);
 
@@ -58,7 +63,7 @@ try {
     }
     print(e);
 } catch (error as outer) {
-    check("e exists only inside its catch block", error_to_str(outer.kind) == "undefined name");
+    check("e exists only inside its catch block", outer.kind == error.UNDEFINED);
 }
 
 try {
@@ -69,7 +74,7 @@ try {
         print(inside);
     }
 } catch (error as outer) {
-    check("variables of the try block are not visible in catch", error_to_str(outer.kind) == "undefined name");
+    check("variables of the try block are not visible in catch", outer.kind == error.UNDEFINED);
 }
 
 // -------------------- nesting --------------------
@@ -92,22 +97,22 @@ try {
     } catch (error as e) {
         order += "inner";
         list int pins = [1];
-        int b = pins[5];            // line 95
+        int b = pins[5];            // line 100
     }
 } catch (error as e) {
     order += " outer";
-    check("an error in catch goes to the outer try", order == "inner outer" && e.line == 95);
+    check("an error in catch goes to the outer try", order == "inner outer" && e.line == 100);
 }
 
 // -------------------- functions --------------------
 int divide(int a, int b) {
-    return a / b;                         // line 104
+    return a / b;                         // line 109
 }
 
 try {
     divide(1, 0);
 } catch (error as e) {
-    check("error raised inside a called function", e.line == 104);
+    check("error raised inside a called function", e.line == 109);
 }
 check("functions still run after a caught error", divide(6, 3) == 2);
 
@@ -185,54 +190,62 @@ try {
 } catch (error as e) {
     saved = e;
 }
-check("an error can be kept after its catch", error_to_str(saved.kind) == "division by zero");
+check("an error can be kept after its catch", saved.kind == error.DIV_ZERO);
 
-handle made = error_new(14, "custom");
-check("error_new kind", error_to_str(made.kind) == "internal error");
-check("error_new message", made.message == "custom");
-check("error_new has no line or file", made.line == 0 && made.file == null);
-check("error_format without line or file", error_format(made) == "custom");
+handle made = error.new(error.INTERNAL, "custom");
+check("error.new kind", made.kind == error.INTERNAL);
+check("error.new message", made.message == "custom");
+check("error.new has no line or file", made.line == 0 && made.file == null);
+check("error.format without line or file", error.format(made) == "custom");
+check("error.to_str gives the kind name", error.to_str(error.DIV_ZERO) == "division by zero");
+check("kind constants are the TI_ERR_* values", error.INVALID_ARG == 1 && error.SYNTAX == 18);
+
+try {
+    error.DIV_ZERO = 1;
+} catch (error as e) {
+    check("kind constants are read-only", e.kind == error.READ_ONLY);
+}
 
 try {
     made.kind = 1;
 } catch (error as e) {
-    check("attributes are read-only", error_to_str(e.kind) == "read-only");
+    check("attributes are read-only", e.kind == error.READ_ONLY);
 }
 
 try {
     int code = made.code;
 } catch (error as e) {
-    check("unknown attribute", error_to_str(e.kind) == "undefined name");
+    check("unknown attribute", e.kind == error.UNDEFINED);
 }
 
 try {
-    handle bad = error_new(0, "x");
+    handle bad = error.new(0, "x");
 } catch (error as e) {
-    check("error_new rejects a kind that is not an error", error_to_str(e.kind) == "value out of range");
+    check("error.new rejects a kind that is not an error", e.kind == error.VALUE_OUT_OF_RANGE);
 }
 
 try {
-    string name = error_to_str(99);
+    string name = error.to_str(99);
 } catch (error as e) {
-    check("error_to_str rejects an unknown kind", error_to_str(e.kind) == "value out of range");
+    check("error.to_str rejects an unknown kind", e.kind == error.VALUE_OUT_OF_RANGE);
 }
 
 // -------------------- throw --------------------
 int thrown_line = 0;
 try {
     thrown_line = 1;
-    throw(error_new(9, "sensor value missing"));    // line 224
+    throw(error.new(error.INVALID_VALUE, "sensor value missing"));    // line 237
     thrown_line = 2;
 } catch (error as e) {
     check("throw: statements after it do not run", thrown_line == 1);
-    check("throw: kind", error_to_str(e.kind) == "invalid value");
+    check("throw: kind", e.kind == error.INVALID_VALUE);
     check("throw: message", e.message == "sensor value missing");
-    check("throw: line and file of the throw call", e.line == 224 && e.file != null);
+    check("throw: line and file of the throw call", e.line == 237 && e.file != null);
 }
 
 void read_sensor(int value) {
     if (value < 0) {
-        throw(error_new(8, "sensor value " + to_string(value) + " is negative"));    // line 235
+        throw(error.new(error.VALUE_OUT_OF_RANGE, "sensor value " + to_string(value) + " is negative"));    // line 248
     }
 }
 
@@ -240,25 +253,25 @@ try {
     read_sensor(-3);
 } catch (error as e) {
     check("throw inside a function reaches the caller's try",
-          e.message == "sensor value -3 is negative" && e.line == 235);
+          e.message == "sensor value -3 is negative" && e.line == 248);
 }
 
 try {
     try {
-        int a = 1 / 0;                    // line 248
+        int a = 1 / 0;                    // line 261
     } catch (error as e) {
-        throw(e);                         // line 250
+        throw(e);                         // line 263
     }
 } catch (error as e) {
-    check("rethrow keeps kind and message", error_to_str(e.kind) == "division by zero"
+    check("rethrow keeps kind and message", e.kind == error.DIV_ZERO
           && e.message == "Division by zero error");
-    check("rethrow is reported at the throw line", e.line == 250);
+    check("rethrow is reported at the throw line", e.line == 263);
 }
 
 try {
     throw(5);
 } catch (error as e) {
-    check("throw needs an error handle", error_to_str(e.kind) == "type mismatch");
+    check("throw needs an error handle", e.kind == error.TYPE_MISMATCH);
 }
 
 print("passed: " + to_string(passed) + ", failed: " + to_string(failed));

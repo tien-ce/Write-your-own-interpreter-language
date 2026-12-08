@@ -573,7 +573,7 @@ Full file: [`examples/ti/handle_device.ti`](../../../examples/ti/handle_device.t
 
 | Kind | Made of | Members |
 | :--- | :--- | :--- |
-| **Native module** | A table of C functions and constants registered by the host (for example `machine` in the CLI) | `m.f(args)` native functions, `m.NAME` constants |
+| **Native module** | A table of C functions and constants registered by the host (for example `machine` in the CLI), or by the language itself (`error`, on every host: [BUILTINS.md](BUILTINS.md), section 6) | `m.f(args)` native functions, `m.NAME` constants |
 | **Script module** | Another `.ti` file, provided by the host's module loader | `m.f(args)` its top-level functions, `m.name` its top-level variables |
 
 When both exist for a name, the native module wins.
@@ -633,14 +633,17 @@ A runtime error (wrong type, index out of range, a native that raises) unwinds t
 ### 15.1 `try` / `catch`
 
 ```c
+import error;                        // only for error.DIV_ZERO and error.format below
+
 int x = 0;
 try {
     x = 1;
     int y = 10 / 0;                  // raises: the rest of the try block is skipped
     x = 2;
 } catch (error as e) {
-    print(error_format(e));          // Division by zero error at main.ti:4
-    print(error_to_str(e.kind));     // division by zero
+    print(e.message);                // Division by zero error
+    print(e.kind == error.DIV_ZERO); // true
+    print(error.format(e));          // Division by zero error at main.ti:6
 }
 print(x);                            // 1: the script goes on after the catch
 ```
@@ -652,12 +655,13 @@ print(x);                            // 1: the script goes on after the catch
 
 | Attribute | Type | Value |
 | :--- | :--- | :--- |
-| `e.kind` | `int` | Error kind. `error_to_str(e.kind)` gives its name (`"division by zero"`) |
+| `e.kind` | `int` | Error kind. Compare it with the constants of the module `error`: `e.kind == error.DIV_ZERO`; `error.to_str(e.kind)` gives its name (`"division by zero"`) |
 | `e.message` | `string` | The message an uncaught error would log |
 | `e.line` | `int` | Line where the error was raised (0 if unknown) |
 | `e.file` | `string` or `null` | File of that line; `null` when the script has no path |
 
-  Writing one (`e.kind = 1;`) raises `read-only`. The `error_*` functions are in [BUILTINS.md](BUILTINS.md), section 6.
+  Writing one (`e.kind = 1;`) raises `read-only`.
+* Catching, reading `e` and rethrowing need no import. The kind constants, `error.new`, `error.to_str` and `error.format` come from the core module `error` (`import error;`): [BUILTINS.md](BUILTINS.md), section 6. In the catch header `error` is a fixed word, so `catch (error as e)` works whether or not the module is imported.
 * Variables of the try block are gone in the catch block, like any block scope.
 * An error anywhere inside the try block is caught: in a function it calls (at any depth), the recursion limit, a native, a module's code.
 * Nesting: the innermost `try` catches first. An error raised inside a catch block goes to the next `try` out.
@@ -674,32 +678,34 @@ print(x);                            // 1: the script goes on after the catch
           dict msg = from_json(text);
           print(msg["cmd"]);
       } catch (error as e) {
-          print("bad message: " + error_format(e));   // the handler goes on, no [Event Error]
+          print("bad message: " + e.message);   // the handler goes on, no [Event Error]
       }
   }
   ```
 
 ### 15.2 `throw(err)`
 
-`throw` raises an error from the script. It takes an error value (`error_new`, or the `e` of a catch) and raises a **new** error with its `kind` and `message`:
+`throw` raises an error from the script. It takes an error value (`error.new`, or the `e` of a catch) and raises a **new** error with its `kind` and `message`:
 
 ```c
+import error;
+
 void read_sensor(int value) {
     if (value < 0) {
-        throw(error_new(8, "sensor value is negative"));   // 8 = value out of range
+        throw(error.new(error.VALUE_OUT_OF_RANGE, "sensor value is negative"));
     }
 }
 
 try {
     read_sensor(-3);
 } catch (error as e) {
-    print(error_format(e));          // sensor value is negative at main.ti:3
+    print(error.format(e));          // sensor value is negative at main.ti:5
 }
 ```
 
 * The error is reported at the line and file of the `throw` call (inside a module: the module's file), exactly like an error raised by any built-in. The `line` and `file` stored in `err` are not used.
-* It behaves like any runtime error: the statements after it do not run, the nearest `try` catches it, and without one it ends the script (`[Runtime Error] sensor value is negative at main.ti:3`).
+* It behaves like any runtime error: the statements after it do not run, the nearest `try` catches it, and without one it ends the script (`[Runtime Error] sensor value is negative at main.ti:5`).
 * Rethrow from a catch: `throw(e);` passes the error on with the same `kind` and `message`, now at the line of `throw(e)`.
-* `throw` is a built-in function, not a keyword, so it always needs parentheses. Its argument must be an error handle: `throw(5)` is a parameter type error.
+* `throw` is a global built-in function, not a keyword: it needs no import and always needs parentheses. Its argument must be an error handle: `throw(5)` is a parameter type error. Only creating a new error (`error.new`) needs `import error;`.
 
 Runnable cases: `examples/ti/try_catch.ti`.
