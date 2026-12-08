@@ -33,7 +33,7 @@ void ti_runtime_builtin_lifecycle_register(void);
 /** @brief Register from_json. */
 void ti_runtime_builtin_json_register(void);
 
-/** @brief Register error_new, error_to_str, error_format, throw (defined in ti_runtime_error.c). */
+/** @brief Register throw and the module error (new, to_str, format, kind constants); defined in ti_runtime_error.c. */
 void ti_runtime_error_register(void);
 
 /* -------------------- Value Type Methods -------------------- */

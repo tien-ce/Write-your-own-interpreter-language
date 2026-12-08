@@ -1,5 +1,6 @@
 #include "include/ti_runtime_error.h"
 #include "include/ti_runtime_builtin.h"
+#include "include/ti_type_module.h"
 #include "include/tracked_memory.h"
 #include "include/debug.h"
 #include "TienInterpreter.h"
@@ -15,10 +16,12 @@ static void error_destroy(void *ptr);
 static ti_status_t error_get_attr(void *ptr, const char *name, value_t **out);
 static ti_status_t error_set_attr(void *ptr, const char *name, const value_t *value);
 
+/* Module 'error' functions */
+static value_t *module_error_new(ti_handle_t handle, value_t **argv, int argc);
+static value_t *module_error_to_str(ti_handle_t handle, value_t **argv, int argc);
+static value_t *module_error_format(ti_handle_t handle, value_t **argv, int argc);
+
 /* Built-ins */
-static value_t *builtin_error_new(ti_handle_t handle, value_t **argv, int argc);
-static value_t *builtin_error_to_str(ti_handle_t handle, value_t **argv, int argc);
-static value_t *builtin_error_format(ti_handle_t handle, value_t **argv, int argc);
 static value_t *builtin_throw(ti_handle_t handle, value_t **argv, int argc);
 
 /* -------------------- Static Variables -------------------- */
@@ -26,21 +29,55 @@ static value_t *builtin_throw(ti_handle_t handle, value_t **argv, int argc);
 /* Attributes exposed by get_attr; set_attr rejects all of them as read-only */
 static const char *const s_attr_names[] = { "kind", "message", "line", "file" };
 
-static const param_t s_error_new_params[]    = { PARAM("kind", VAL_INT), PARAM("message", VAL_STRING) };
-static const param_t s_error_to_str_params[] = { PARAM("kind", VAL_INT) };
-static const param_t s_error_format_params[] = { PARAM_HANDLE("err", &ti_error_handle_type) };
-static const param_t s_throw_params[]        = { PARAM_HANDLE("err", &ti_error_handle_type) };
+static const param_t s_new_params[]    = { PARAM("kind", VAL_INT), PARAM("message", VAL_STRING) };
+static const param_t s_to_str_params[] = { PARAM("kind", VAL_INT) };
+static const param_t s_err_params[]    = { PARAM_HANDLE("err", &ti_error_handle_type) };
 
+/* Global built-ins: throw needs no import, like return or break */
 static const ti_builtin_def_t s_defs[] = {
-    { "error_new",    VAL_HANDLE, s_error_new_params,    2, builtin_error_new },
-    { "error_to_str", VAL_STRING, s_error_to_str_params, 1, builtin_error_to_str },
-    { "error_format", VAL_STRING, s_error_format_params, 1, builtin_error_format },
-    { "throw",        VAL_VOID,   s_throw_params,        1, builtin_throw },
+    { "throw", VAL_VOID, s_err_params, 1, builtin_throw },
+};
+
+/* Functions of 'import error;', called as error.name(...) */
+static const ti_builtin_def_t s_module_funcs[] = {
+    { "new",    VAL_HANDLE, s_new_params,    2, module_error_new },
+    { "to_str", VAL_STRING, s_to_str_params, 1, module_error_to_str },
+    { "format", VAL_STRING, s_err_params,    1, module_error_format },
+};
+
+/* Constants of 'import error;' (error.DIV_ZERO), one per ti_status_t error kind; TI_OK is not an error */
+static const ti_module_const_t s_module_consts[] = {
+    TI_CONST_INT("INVALID_ARG",        TI_ERR_INVALID_ARG),
+    TI_CONST_INT("NO_MEMORY",          TI_ERR_NO_MEMORY),
+    TI_CONST_INT("STALE_HANDLE",       TI_ERR_STALE_HANDLE),
+    TI_CONST_INT("QUEUE_FULL",         TI_ERR_QUEUE_FULL),
+    TI_CONST_INT("INTERRUPTED",        TI_ERR_INTERRUPTED),
+    TI_CONST_INT("TYPE_MISMATCH",      TI_ERR_TYPE_MISMATCH),
+    TI_CONST_INT("INDEX_OUT_OF_RANGE", TI_ERR_INDEX_OUT_OF_RANGE),
+    TI_CONST_INT("VALUE_OUT_OF_RANGE", TI_ERR_VALUE_OUT_OF_RANGE),
+    TI_CONST_INT("INVALID_VALUE",      TI_ERR_INVALID_VALUE),
+    TI_CONST_INT("KEY_NOT_FOUND",      TI_ERR_KEY_NOT_FOUND),
+    TI_CONST_INT("LIMIT_EXCEEDED",     TI_ERR_LIMIT_EXCEEDED),
+    TI_CONST_INT("UNDEFINED",          TI_ERR_UNDEFINED),
+    TI_CONST_INT("DIV_ZERO",           TI_ERR_DIV_ZERO),
+    TI_CONST_INT("INTERNAL",           TI_ERR_INTERNAL),
+    TI_CONST_INT("RUNTIME",            TI_ERR_RUNTIME),
+    TI_CONST_INT("TIMEOUT",            TI_ERR_TIMEOUT),
+    TI_CONST_INT("READ_ONLY",          TI_ERR_READ_ONLY),
+    TI_CONST_INT("SYNTAX",             TI_ERR_SYNTAX),
+};
+
+static const ti_module_t s_error_module = {
+    .name        = "error",
+    .funcs       = s_module_funcs,
+    .func_count  = (int)(sizeof(s_module_funcs) / sizeof(s_module_funcs[0])),
+    .consts      = s_module_consts,
+    .const_count = (int)(sizeof(s_module_consts) / sizeof(s_module_consts[0])),
 };
 
 /* -------------------- Public Variables -------------------- */
 
-/* No methods: error values are used through the error_* built-ins */
+/* No methods: error values are used through the 'error' module and throw */
 const ti_handle_type_t ti_error_handle_type = {
     .name         = "error",
     .destroy      = error_destroy,
@@ -116,7 +153,7 @@ static ti_status_t error_get_attr(void *ptr, const char *name, value_t **out)
     } else if (strcmp(name, "line") == 0) {
         value = val_new_int(err->line);
     } else if (strcmp(name, "file") == 0) {
-        /* No path (e.g. error_new, or a string program): null rather than an empty string */
+        /* No path (e.g. error.new, or a string program): null rather than an empty string */
         value = (err->path != NULL) ? val_new_string(err->path) : val_new_null();
     } else {
         return TI_ERR_UNDEFINED;
@@ -150,81 +187,81 @@ static ti_status_t error_set_attr(void *ptr, const char *name, const value_t *va
     return TI_ERR_UNDEFINED;
 }
 
-/* -------------------- Static Built-in Functions -------------------- */
+/* -------------------- Static Module Functions -------------------- */
 
 /**
- * @brief error_new(kind, message): create an error value from a script.
+ * @brief error.new(kind, message): create an error value from a script.
  * Natives do not know the calling line, so line is 0 and file is null.
  * @param handle Calling runtime handle.
  * @param argv argv[0] is the kind (int), argv[1] the message (string).
  * @param argc Number of arguments (always 2).
  * @return A new error handle, or NULL on error.
  */
-static value_t *builtin_error_new(ti_handle_t handle, value_t **argv, int argc)
+static value_t *module_error_new(ti_handle_t handle, value_t **argv, int argc)
 {
     (void)argc;
 
     /* Only real categories: ti_err_to_str and future kind constants rely on it */
     int kind = argv[0]->int_val;
     if (!error_kind_is_valid(kind)) {
-        ti_raise_error(handle, TI_ERR_VALUE_OUT_OF_RANGE, "error_new: kind %d is not an error kind", kind);
+        ti_raise_error(handle, TI_ERR_VALUE_OUT_OF_RANGE, "error.new: kind %d is not an error kind", kind);
         return NULL;
     }
 
     return ti_native_check_alloc(handle, ti_error_handle_new((ti_status_t)kind, 0, NULL, argv[1]->string_val),
-                                 "error_new");
+                                 "error.new");
 }
 
 /**
- * @brief error_to_str(kind): name of an error kind (e.g. "division by zero").
+ * @brief error.to_str(kind): name of an error kind (e.g. "division by zero").
  * @param handle Calling runtime handle.
  * @param argv argv[0] is the kind (int).
  * @param argc Number of arguments (always 1).
  * @return A string value, or NULL on error.
  */
-static value_t *builtin_error_to_str(ti_handle_t handle, value_t **argv, int argc)
+static value_t *module_error_to_str(ti_handle_t handle, value_t **argv, int argc)
 {
     (void)argc;
 
     /* An unknown int is a script bug, not "unknown error" */
     int kind = argv[0]->int_val;
     if (!error_kind_is_valid(kind)) {
-        ti_raise_error(handle, TI_ERR_VALUE_OUT_OF_RANGE, "error_to_str: kind %d is not an error kind", kind);
+        ti_raise_error(handle, TI_ERR_VALUE_OUT_OF_RANGE, "error.to_str: kind %d is not an error kind", kind);
         return NULL;
     }
 
-    return ti_native_check_alloc(handle, val_new_string(ti_err_to_str((ti_status_t)kind)), "error_to_str");
+    return ti_native_check_alloc(handle, val_new_string(ti_err_to_str((ti_status_t)kind)), "error.to_str");
 }
 
 /**
- * @brief error_format(err): one-line description "<message> at <file>:<line>", as an uncaught error is logged.
+ * @brief error.format(err): one-line description "<message> at <file>:<line>", as an uncaught error is logged.
  * @param handle Calling runtime handle.
  * @param argv argv[0] is the error handle (type checked by the parameter table).
  * @param argc Number of arguments (always 1).
  * @return A string value, or NULL on error.
  */
-static value_t *builtin_error_format(ti_handle_t handle, value_t **argv, int argc)
+static value_t *module_error_format(ti_handle_t handle, value_t **argv, int argc)
 {
     (void)argc;
 
     /* The parameter table checked the type; only a closed handle gives NULL here */
     const ti_error_obj_t *err = (const ti_error_obj_t *)val_handle_get(argv[0], &ti_error_handle_type);
     if (err == NULL) {
-        ti_raise_error(handle, TI_ERR_INVALID_VALUE, "error_format: error handle is closed");
+        ti_raise_error(handle, TI_ERR_INVALID_VALUE, "error.format: error handle is closed");
         return NULL;
     }
 
     /* Step 1: measure, since the path has no fixed length */
     int length = error_format_text(err, NULL, 0);
     if (length < 0) {
-        ti_raise_error(handle, TI_ERR_INTERNAL, "error_format: cannot format the error");
+        ti_raise_error(handle, TI_ERR_INTERNAL, "error.format: cannot format the error");
         return NULL;
     }
 
     /* Step 2: format into a temporary buffer */
     char *text = (char *)ti_raw_malloc((size_t)length + 1);
     if (text == NULL) {
-        ti_raise_error(handle, TI_ERR_NO_MEMORY, "error_format: out of memory");
+        ti_raise_error(handle, TI_ERR_NO_MEMORY, "error.format: out of memory");
         return NULL;
     }
     error_format_text(err, text, (size_t)length + 1);
@@ -232,8 +269,10 @@ static value_t *builtin_error_format(ti_handle_t handle, value_t **argv, int arg
     /* Step 3: val_new_string copies, so the buffer is freed either way */
     value_t *result = val_new_string(text);
     ti_raw_free(text);
-    return ti_native_check_alloc(handle, result, "error_format");
+    return ti_native_check_alloc(handle, result, "error.format");
 }
+
+/* -------------------- Static Built-in Functions -------------------- */
 
 /**
  * @brief throw(err): raise a new runtime error with the kind and message of err.
@@ -297,8 +336,10 @@ value_t *ti_error_handle_new(ti_status_t kind, int line, const char *path, const
     return value;
 }
 
-/* Register error_new, error_to_str, error_format, throw */
+/* Register throw and the error module */
 void ti_runtime_error_register(void)
 {
+    /* throw is global; everything else is reached through 'import error;' */
     ti_register_builtin_table(s_defs, (int)(sizeof(s_defs) / sizeof(s_defs[0])));
+    ti_register_module(&s_error_module);
 }

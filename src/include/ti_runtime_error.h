@@ -24,7 +24,7 @@ typedef struct {
 /**
  * @brief Handle type of error values (type name "error").
  * Read-only attributes: kind (int), message (string), line (int), file (string or null).
- * Any attribute write raises TI_ERR_READ_ONLY. No methods: scripts use the error_* built-ins.
+ * Any attribute write raises TI_ERR_READ_ONLY. No methods: scripts use the module error and throw.
  */
 extern const ti_handle_type_t ti_error_handle_type;
 
