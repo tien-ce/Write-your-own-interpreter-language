@@ -23,6 +23,7 @@ static value_t *binary_less_equal(ti_runtime_t *rt, value_t *left, value_t *righ
 static value_t *binary_logical_and(ti_runtime_t *rt, value_t *left, value_t *right, int line);
 static value_t *binary_logical_or(ti_runtime_t *rt, value_t *left, value_t *right, int line);
 static value_t *binary_bitwise(ti_runtime_t *rt, int op, value_t *left, value_t *right, int line);
+static value_t *binary_mixed_number(ti_runtime_t *rt, int op, value_t *left, value_t *right, int line);
 
 /* -------------------- Static Operator Functions -------------------- */
 
@@ -662,6 +663,57 @@ static value_t *binary_bitwise(ti_runtime_t *rt, int op, value_t *left, value_t 
     }
 }
 
+/**
+ * @brief Evaluate + - * / or a comparison between one int and one float operand (in either order).
+ * Works in double, which holds every int and every float exactly: comparisons are exact and
+ * arithmetic is rounded only once, when the result is stored as a float.
+ * @param rt Pointer to active runtime instance.
+ * @param op Operator; any other one (%, bitwise, logical) raises a type mismatch.
+ * @param left Left operand value (VAL_INT or VAL_FLOAT).
+ * @param right Right operand value (the other of the two types).
+ * @param line Source line number for error reporting.
+ * @return New float value_t (arithmetic) or bool value_t (comparison), or NULL after raising an error.
+ */
+static value_t *binary_mixed_number(ti_runtime_t *rt, int op, value_t *left, value_t *right, int line)
+{
+    double l = (left->type == VAL_INT) ? (double)left->int_val : (double)left->float_val;
+    double r = (right->type == VAL_INT) ? (double)right->int_val : (double)right->float_val;
+    value_t *value = NULL;
+
+    switch (op) {
+    /* Arithmetic: the result is always a float */
+    case OP_ADD: value = val_new_float((float)(l + r)); break;
+    case OP_SUB: value = val_new_float((float)(l - r)); break;
+    case OP_MUL: value = val_new_float((float)(l * r)); break;
+    case OP_DIV:
+        /* Same rule as int / int and float / float */
+        if (r == 0.0) {
+            ti_raise(rt, TI_ERR_DIV_ZERO, line, "Division by zero error");
+            return NULL;
+        }
+        value = val_new_float((float)(l / r));
+        break;
+
+    /* Comparison: exact, nothing is rounded to float */
+    case OP_DEQ: value = val_new_bool(l == r); break;
+    case OP_NEQ: value = val_new_bool(l != r); break;
+    case OP_GT:  value = val_new_bool(l > r);  break;
+    case OP_LT:  value = val_new_bool(l < r);  break;
+    case OP_GTE: value = val_new_bool(l >= r); break;
+    case OP_LTE: value = val_new_bool(l <= r); break;
+
+    /* Every other operator keeps the strict rule */
+    default:
+        ti_raise(rt, TI_ERR_TYPE_MISMATCH, line, "Type mismatch in binary expression: %s and %s", val_type_to_str(left->type), val_type_to_str(right->type));
+        return NULL;
+    }
+
+    if (value == NULL) {
+        ti_raise(rt, TI_ERR_NO_MEMORY, line, "Cannot allocate binary result");
+    }
+    return value;
+}
+
 /* -------------------- Public Expression Evaluators -------------------- */
 
 /* Evaluate a binary expression node (+, -, *, /, ==, <, etc.) */
@@ -690,6 +742,12 @@ value_t *eval_binary_expr(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         if (result == NULL) {
             ti_raise(rt, TI_ERR_NO_MEMORY, node->line, "Cannot allocate comparison result");
         }
+        goto out;
+    }
+
+    /* int with float is the only allowed mix of types */
+    if ((left->type == VAL_INT && right->type == VAL_FLOAT) || (left->type == VAL_FLOAT && right->type == VAL_INT)) {
+        result = binary_mixed_number(rt, op, left, right, node->line);
         goto out;
     }
 
