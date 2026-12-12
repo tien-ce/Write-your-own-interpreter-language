@@ -1,0 +1,109 @@
+// int with float: they mix in + - * / and in comparisons, and nowhere else
+// Run: ./ti.out examples/ti/mix_number.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+//   int   op int     -> int      5 / 2 is 2
+//   int   op float   -> float    5 / 2.0 is 2.5 (either order)
+//   int   cmp float  -> bool     exact, also for big numbers
+//   Storing stays strict: definition, assignment, parameter, return and list element never convert.
+//   % & | ^ << >> still take int only.
+
+import error;
+
+int passed = 0;
+int failed = 0;
+
+void check(string name, bool ok) {
+    if (ok) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name);
+    }
+}
+
+// -------------------- arithmetic --------------------
+// A 'float' definition only accepts a float, so each line also checks the result type
+float sum = 1 + 2.5;
+float difference = 2.5 - 1;
+float product = 3 * 0.5;
+float int_by_float = 5 / 2.0;
+float float_by_int = 5.0 / 2;
+check("int + float", sum == 3.5);
+check("float - int", difference == 1.5);
+check("int * float", product == 1.5);
+check("int / float", int_by_float == 2.5);
+check("float / int", float_by_int == 2.5);
+
+int whole = 5 / 2;
+check("int / int is still an int", whole == 2);
+
+// Left to right: 5 / 2 is done first, between two ints
+check("each operator decides its own type", 5 / 2 * 1.0 == 2.0 && 1.0 * 5 / 2 == 2.5);
+
+// -------------------- comparison --------------------
+check("==", 1 == 1.0 && !(1 == 1.5));
+check("!=", 1 != 1.5 && !(1 != 1.0));
+check("<", 1 < 1.5 && !(2 < 1.5));
+check(">", 2.5 > 2 && !(1.5 > 2));
+check("<=", 2 <= 2.0 && !(3 <= 2.5));
+check(">=", 2.0 >= 2 && !(1.5 >= 2));
+check("negative numbers", -2 < -1.5 && -1.5 > -2);
+
+// -------------------- big numbers --------------------
+// A float holds whole numbers exactly only up to 16777216
+check("comparison is exact", 16777217 != 16777216.0 && 16777217 > 16777216.0);
+check("operands are exact", 16777217 - 16777216.0 == 1.0);
+check("a result stored in a float is rounded", 16777217 + 0.0 == 16777216);
+
+// -------------------- variables --------------------
+float level = 1.5;
+level += 1;
+check("float += int", level == 2.5);
+level++;
+check("float ++", level == 3.5);
+level *= 2;
+check("float *= int", level == 7.0);
+
+int count = 3;
+float scaled = count * 1.5;
+count += 1;
+check("the int variable stays an int", scaled == 4.5 && count == 4 && count / 3 == 1);
+
+// -------------------- Errors --------------------
+// Each try must raise: 'raised' counts the catches that ran with the expected kind
+int raised = 0;
+
+void check_kind(string name, int kind, int expected) {
+    raised += 1;
+    check(name, kind == expected);
+}
+
+float ratio = 0.5;
+int number = 1;
+list float levels = [1.5];
+
+void take_float(float value) {
+}
+float return_int() {
+    return 1;
+}
+
+try { float bad = 1; } catch (error as e) { check_kind("float f = int", e.kind, error.TYPE_MISMATCH); }
+try { float bad = 1 + 2; } catch (error as e) { check_kind("float f = int + int", e.kind, error.TYPE_MISMATCH); }
+try { int bad = 1 + 2.0; } catch (error as e) { check_kind("int i = int + float", e.kind, error.TYPE_MISMATCH); }
+try { ratio = 2; } catch (error as e) { check_kind("float variable = int", e.kind, error.TYPE_MISMATCH); }
+try { number += 0.5; } catch (error as e) { check_kind("int += float", e.kind, error.TYPE_MISMATCH); }
+try { take_float(1); } catch (error as e) { check_kind("int for a float parameter", e.kind, error.TYPE_MISMATCH); }
+try { return_int(); } catch (error as e) { check_kind("int returned as float", e.kind, error.TYPE_MISMATCH); }
+try { levels[0] = 2; } catch (error as e) { check_kind("int into a list float", e.kind, error.TYPE_MISMATCH); }
+try { print(5 % 2.0); } catch (error as e) { check_kind("int % float", e.kind, error.TYPE_MISMATCH); }
+try { print(5 & 2.0); } catch (error as e) { check_kind("int & float", e.kind, error.TYPE_MISMATCH); }
+try { print("a" + 2.0); } catch (error as e) { check_kind("string + float", e.kind, error.TYPE_MISMATCH); }
+try { print(5 / 0.0); } catch (error as e) { check_kind("int / 0.0", e.kind, error.DIV_ZERO); }
+try { print(5.0 / 0); } catch (error as e) { check_kind("float / 0", e.kind, error.DIV_ZERO); }
+
+check("every bad line raised", raised == 13);
+check("failed assignments change nothing", ratio == 0.5 && number == 1 && levels[0] == 1.5);
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));

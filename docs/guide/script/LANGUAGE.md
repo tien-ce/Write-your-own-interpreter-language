@@ -40,8 +40,8 @@ bool is_active = true;
 
 | Operator | Operands | Notes |
 |---|---|---|
-| `a + b`, `a - b`, `a * b` | `int`, `float` (`+` also joins `string`, and `bytes`) | Both operands must have the same type: `1 + 2.0` is a type error |
-| `a / b` | `int`, `float` | `int` division truncates toward zero (`7 / 2` is `3`); dividing by `0` is `TI_ERR_DIV_ZERO` |
+| `a + b`, `a - b`, `a * b` | `int`, `float` (`+` also joins `string`, and `bytes`) | `int` with `int` gives `int`; if either side is a `float` the result is a `float` (`1 + 2.5` is `3.5`). No other mix of types is allowed |
+| `a / b` | `int`, `float` | `int` by `int` truncates toward zero (`7 / 2` is `3`); with a `float` on either side it does not (`7 / 2.0` is `3.5`); dividing by `0` is `TI_ERR_DIV_ZERO` |
 | `a % b` | `int` only | Remainder; its sign follows `a` like C (`-7 % 3` is `-1`, `7 % -3` is `1`); `% 0` is `TI_ERR_DIV_ZERO`; `float` is `TI_ERR_TYPE_MISMATCH` |
 
 * `%` has the precedence of `*` and `/` (`2 + 7 % 4 * 3` is `11`) and groups left to right (`17 % 5 % 3` is `2`).
@@ -49,14 +49,17 @@ bool is_active = true;
 * **A decimal literal must fit `0..2147483647`**, otherwise the script does not compile (`TI_ERR_SYNTAX`, `Integer literal 2147483648 does not fit an int`). A literal is always read as a positive number and a `-` before it is applied afterwards, so `-2147483648` is rejected too; write the smallest `int` as `-2147483647 - 1`.
 * `float` arithmetic is not range-checked.
 * Compound assignment: `+=`, `-=`, `*=`, `/=`, `%=` (`x %= 5;`), also on list elements, dict entries and attributes. `++` / `--` add or subtract 1.
-* Mixing `int` and `float` needs a conversion: `to_float(n) * 1.5` ([BUILTINS.md](BUILTINS.md)).
+* **`int` and `float` mix only in `+ - * /` and comparisons.** Storing stays strict: definitions, assignments, parameters, `return` and list elements never convert. `float f = 1;` and `float f = 1 + 2;` are type errors (write `1.0`, or `to_float(n)`: [BUILTINS.md](BUILTINS.md)). With `float f`, `f += 1` and `f++` work; with `int i`, `i += 0.5` is a type error, because the result is a `float`.
+* **A `float` is exact only for whole numbers up to 16777216 (2^24).** Above that the stored value is rounded with no error: `16777217 + 0.0` is `16777216.0`. Keep large counters and timestamps in `int`.
 
 ### 2.2 Comparison and logic
 
-* Both operands must have the same type (`1 < 2.0` is a type error); the result is a `bool`.
+* Both operands must have the same type, except that `int` compares with `float` (`1 < 1.5`, `1 == 1.0` are `true`); the result is a `bool`. That comparison is exact: `16777217 == 16777216.0` is `false`. The literal `16777217.0` is itself stored as `16777216.0`, so `16777217 == 16777217.0` is `false` too.
 * `<`, `<=`, `>`, `>=`: `int`, `float`, `string` (byte order, like `strcmp`).
 * `==`, `!=`: also `bool`, `bytes` (length and content), `handle` and module (same object), and `null` against any type (section 12). Lists and dicts cannot be compared: `[1] == [1]` is an error.
 * `&&`, `||`, `!` take `bool` only. There is no truthiness: a condition (`if`, `while`, `for`) must be a `bool`.
+
+Runnable cases of mixing `int` and `float`: `examples/ti/mix_number.ti`.
 
 ### 2.3 Bitwise (`int` only)
 

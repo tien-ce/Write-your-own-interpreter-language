@@ -34,7 +34,7 @@
 ```c
 int n = to_int("  120 ");         // 120
 int h = to_int("1A", 16);         // 26
-float f = to_float(n) * 1.5;      // mixing int and float needs a conversion
+float f = to_float(n);            // storing an int in a float needs a conversion
 string s = to_string([1, 2]);     // "[1,2]"
 bool on = to_bool("true");        // true
 ```

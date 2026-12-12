@@ -1,6 +1,7 @@
 /*
  * Integer arithmetic: the remainder operator (%, %=), int overflow (a TI error, never a wrap or a
  * crashed host) and decimal literals that do not fit an int (a syntax error).
+ * int with float: allowed in + - * / and comparisons (computed in double), strict everywhere else.
  * A valid case checks its own result: a wrong result assigns a string to an int (TI_ERR_TYPE_MISMATCH).
  *
  * Build and run (from the repository root); AddressSanitizer reports any leak at exit:
@@ -55,6 +56,17 @@ int main(void)
           "if (a + b != 0 || c != -1) { int bad = \"x\"; }\n" },
         { "float arithmetic is unchanged",
           "float f = 3000000000.0 * 2.0;\nif (f < 5999999999.0) { int bad = \"x\"; }\n" },
+        { "int with float gives a float",
+          "float a = 1 + 2.5;\nfloat b = 2.5 - 1;\nfloat c = 3 * 0.5;\nfloat d = 5 / 2.0;\nfloat e = 5.0 / 2;\n"
+          "if (a != 3.5 || b != 1.5 || c != 1.5 || d != 2.5 || e != 2.5 || 5 / 2 != 2) { int bad = \"x\"; }\n" },
+        { "int with float comparisons",
+          "if (1 != 1.0 || !(1 == 1.0) || !(1 < 1.5) || !(2.5 > 2) || !(2 <= 2.0) || !(2.0 >= 2) || 3 < 2.5) { int bad = \"x\"; }\n" },
+        { "int with float is exact above 2^24",
+          "if (16777217 == 16777216.0 || !(16777217 > 16777216.0) || 16777217 - 16777216.0 != 1.0) { int bad = \"x\"; }\n" },
+        { "compound assignment of a float by an int",
+          "float f = 1.5;\nf += 1;\nf *= 2;\nf++;\nf--;\nif (f != 5.0) { int bad = \"x\"; }\n" },
+        { "mixed operands keep their variables",
+          "int i = 3;\nfloat f = i * 1.5;\ni = i + 1;\nif (i != 4 || f != 4.5) { int bad = \"x\"; }\n" },
     };
 
     /* Scripts that must stop with TI_ERR_VALUE_OUT_OF_RANGE (the host keeps running) */
@@ -97,6 +109,14 @@ int main(void)
     failed += run_case("remainder of floats",          "float f = 5.0 % 2.0;\n",          TI_ERR_TYPE_MISMATCH);
     failed += run_case("remainder of strings",         "string s = \"a\" % \"b\";\n",     TI_ERR_TYPE_MISMATCH);
     failed += run_case("remainder of int and float",   "int a = 5 % 2.0;\n",              TI_ERR_TYPE_MISMATCH);
+    failed += run_case("int divided by float zero",    "float f = 5 / 0.0;\n",            TI_ERR_DIV_ZERO);
+    failed += run_case("float divided by int zero",    "float f = 5.0 / 0;\n",            TI_ERR_DIV_ZERO);
+    failed += run_case("bitwise of int and float",     "int a = 5 & 2.0;\n",              TI_ERR_TYPE_MISMATCH);
+    failed += run_case("string with float",            "string s = \"a\" + 2.0;\n",       TI_ERR_TYPE_MISMATCH);
+    failed += run_case("int into a float variable",    "float f = 1;\n",                  TI_ERR_TYPE_MISMATCH);
+    failed += run_case("int result into a float",      "float f = 1 + 2;\n",              TI_ERR_TYPE_MISMATCH);
+    failed += run_case("mixed result into an int",     "int i = 1 + 2.0;\n",              TI_ERR_TYPE_MISMATCH);
+    failed += run_case("compound float into an int",   "int i = 1;\ni += 0.5;\n",         TI_ERR_TYPE_MISMATCH);
     failed += run_case("remainder without left side",  "int a = % 2;\n",                  TI_ERR_SYNTAX);
 
     printf("%s (%d failed)\n", failed ? "FAILED" : "ALL PASSED", failed);
