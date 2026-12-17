@@ -198,8 +198,20 @@ void val_free(value_t *value);
  */
 value_t *val_copy(const value_t *val);
 
+/** Most lists and dicts nested in one another (a scalar at the bottom does not count). */
 #define TI_MAX_CONTAINER_DEPTH 4
-value_t *val_deep_copy(const value_t *val, uint8_t max_depth);
+
+/**
+ * @brief Create a deep copy: lists and dicts are rebuilt, every other value goes to val_copy.
+ * Only lists and dicts use up a level, so max_depth is the most containers nested in the copy.
+ * @param src Source value (not changed).
+ * @param max_depth Containers allowed: the source itself counts as one when it is a list or dict.
+ * @param out Receives the new copy on TI_OK, NULL on any failure (a partial copy is freed).
+ * @return TI_OK; TI_ERR_INVALID_ARG if src or out is NULL; TI_ERR_LIMIT_EXCEEDED if the tree nests
+ *         more than max_depth containers; TI_ERR_NO_MEMORY if an allocation fails; or the status of
+ *         val_list_push_raw / val_dict_set_raw (e.g. TI_ERR_LIMIT_EXCEEDED for too many elements).
+ */
+ti_status_t val_deep_copy(const value_t *src, uint8_t max_depth, value_t **out);
 
 /**
  * @brief Check whether a value of type incoming may replace one of type current.

@@ -263,88 +263,99 @@ value_t *val_copy(const value_t *val)
     return copy;
 }
 
-/* Context pass to call back of dict for each to save the result and depth */
+/* Context passed to the dict foreach callback: destination, depth left and the first failure */
 typedef struct {
-    dict_t *dst_dcit;
-    int max_depth;
-    bool success;
-}dict_copy_ctx_t;
-/* Call back is called each "key": "value", pair */
+    dict_t *dst_dict;
+    uint8_t max_depth;
+    ti_status_t status;
+} dict_copy_ctx_t;
+
+/**
+ * @brief Deep copy one dict entry into the destination dict (val_dict_foreach callback).
+ * @param key Entry key (copied by the map).
+ * @param value Entry value to copy one level deeper.
+ * @param user_context dict_copy_ctx_t; its status receives the first failure.
+ * @return true to continue, false to stop after a failure.
+ */
 static bool copy_dict_entry_cb(const char *key, value_t *value, void *user_context)
 {
-    dict_copy_ctx_t *ctx = (dict_copy_ctx_t*) user_context;
-    // Deep copy element value
-    value_t *cloned_item = val_deep_copy(value, ctx->max_depth - 1);
-    if (cloned_item == NULL)
-    {
-        ctx->success = false;
+    dict_copy_ctx_t *ctx = (dict_copy_ctx_t *)user_context;
+
+    /* Deep copy the element value; its status is the reason when it fails */
+    value_t *cloned_item = NULL;
+    ctx->status = val_deep_copy(value, ctx->max_depth - 1, &cloned_item);
+    if (ctx->status != TI_OK) {
         return false;
     }
-    // Add new value to dict directly without second-pass cloning
-    ti_status_t status = val_dict_set_raw(ctx->dst_dcit, key, cloned_item);
-    if (status != TI_OK)
-    {
-        ctx->success = false;
-        return false;
-    }
-    return true; // Continue iterate
+
+    /* Add the fresh copy directly, without a second clone; it consumes cloned_item even on failure */
+    ctx->status = val_dict_set_raw(ctx->dst_dict, key, cloned_item);
+    return ctx->status == TI_OK;
 }
 
-value_t *val_deep_copy(const value_t *src, uint8_t max_depth)
+/* Deep copy a value: lists and dicts are rebuilt, every other value goes to val_copy */
+ti_status_t val_deep_copy(const value_t *src, uint8_t max_depth, value_t **out)
 {
+    if (out == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+    *out = NULL;
+    if (src == NULL) {
+        return TI_ERR_INVALID_ARG;
+    }
+
     value_t *result = NULL;
-    // Base case 
-    if (max_depth == 0 || src == NULL)
-    {
-        return NULL;
+    ti_status_t status = TI_OK;
+
+    if (src->type == VAL_LIST || src->type == VAL_DICT) {
+        /* Only containers use up a level: no level left means the tree is too deep */
+        if (max_depth == 0) {
+            return TI_ERR_LIMIT_EXCEEDED;
+        }
     }
-    // If the container, try to deep copy
-    if(src->type == VAL_LIST)
-    {
+
+    if (src->type == VAL_LIST) {
         result = val_new_list(src->list_val->elem_type);
-        if(result == NULL)
-        {
-            val_free(result);
-            return NULL;
+        if (result == NULL) {
+            return TI_ERR_NO_MEMORY;
         }
-        int count = src->list_val->count;
-        for (int i = 0; i < count; i++)
-        {
-            // Get ith element at source
-            value_t *item_src = &src->list_val->items[i];
-            // Recusivelly deep copy the element with depth - 1
-            value_t *cloned_item = val_deep_copy(item_src, max_depth - 1);
-            if(cloned_item == NULL)
-            {
-                val_free(result);
-                return NULL;
+        for (int i = 0; i < src->list_val->count; i++) {
+            /* Copy the ith element one level deeper; stop at the first failure */
+            value_t *cloned_item = NULL;
+            status = val_deep_copy(&src->list_val->items[i], max_depth - 1, &cloned_item);
+            if (status != TI_OK) {
+                break;
             }
-            ti_status_t status = val_list_push_raw(result->list_val, cloned_item);
-            if (status != TI_OK)
-            {
-                val_free(result);
-                return NULL;
+            /* Append the fresh copy directly; it consumes cloned_item even on failure */
+            status = val_list_push_raw(result->list_val, cloned_item);
+            if (status != TI_OK) {
+                break;
             }
         }
-    }
-    else if (src->type == VAL_DICT)
-    {
-        // For each key val and deep copy the value to key
+    } else if (src->type == VAL_DICT) {
         result = val_new_dict();
-        dict_copy_ctx_t ctx = {result->dict_val, max_depth, true};
+        if (result == NULL) {
+            return TI_ERR_NO_MEMORY;
+        }
+        /* Copy every entry one level deeper; the callback keeps the first failure */
+        dict_copy_ctx_t ctx = { result->dict_val, max_depth, TI_OK };
         val_dict_foreach(src->dict_val, copy_dict_entry_cb, &ctx);
-        if(!ctx.success)
-        {
-            val_free(result);
-            return NULL;
+        status = ctx.status;
+    } else {
+        /* Every other value: val_copy shares bytes and handles, duplicates strings */
+        result = val_copy(src);
+        if (result == NULL) {
+            return TI_ERR_NO_MEMORY;
         }
     }
-    else
-    {
-        // If the scalar type, use val_copy
-        result = val_copy(src);
+
+    /* A failure frees the partly built tree, so nothing is returned */
+    if (status != TI_OK) {
+        val_free(result);
+        return status;
     }
-    return result;
+    *out = result;
+    return TI_OK;
 }
 
 /* Create a function value pointing to a script function */

@@ -77,11 +77,12 @@ ti_status_t val_dict_set(dict_t *dict, const char *key, value_t *val)
     // If the val is container, deep copy the value
     if (val->type == VAL_LIST || val->type == VAL_DICT)
     {
-        value_t *cloned = val_deep_copy(val, TI_MAX_CONTAINER_DEPTH);
+        /* The container that receives it is one level, so the copy may nest one container less */
+        value_t *cloned = NULL;
+        ti_status_t copy_status = val_deep_copy(val, TI_MAX_CONTAINER_DEPTH - 1, &cloned);
         val_free(val); // Free the input val
-        if(cloned == NULL)
-        {
-            return TI_ERR_LIMIT_EXCEEDED; // Also might be no memory but we can't know
+        if (copy_status != TI_OK) {
+            return copy_status;
         }
         val = cloned;
     }
