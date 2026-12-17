@@ -164,7 +164,8 @@ static void test_c_api(void)
     /* Copies (shallow and deep) share the same handle */
     g_destroyed = 0;
     value_t *copy = val_copy(h);
-    value_t *deep = val_deep_copy(h, TI_MAX_CONTAINER_DEPTH);
+    value_t *deep = NULL;
+    CHECK(val_deep_copy(h, TI_MAX_CONTAINER_DEPTH, &deep) == TI_OK);
     CHECK(copy->handle_val == h->handle_val && deep->handle_val == h->handle_val);
     CHECK(h->handle_val->refcount == 3);
     val_free(deep);

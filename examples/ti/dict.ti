@@ -4,6 +4,8 @@
  * Run: ./ti.out examples/ti/dict.ti
  */
 
+import error;
+
 // 1. Dictionary literal holding values of different types
 dict user = {
     "name": "Antigravity",
@@ -79,21 +81,44 @@ print("after clear: ", func_result.len());           // 0
 func_result["code"] = 201;                           // still usable after clear
 print(to_string(func_result));                       // {"code":201}
 
+print("--- 7. Nesting ---");
+// At most 4 lists and dicts nested in one another; the values at the bottom do not count
+dict deep = {"a": {"b": {"c": [1]}}};                // 4 containers: the limit
+print(to_string(deep));                              // {"a":{"b":{"c":[1]}}}
+dict three = {"b": {"c": [1]}};
+dict holder = {};
+holder["k"] = three;                                 // holder + 3 = 4 containers
+print(to_string(holder));                            // {"k":{"b":{"c":[1]}}}
+
 /* =================================================================
  * ERROR CASES
- * Uncomment one line below: the script stops with a runtime error
- * (reported with its line), the host keeps running.
+ * Each error is caught with try/catch and printed as "kind: message".
+ * Without the try, the script would stop there (the host keeps running).
  * ================================================================= */
+print("--- 8. Errors ---");
+
+void show(string name, handle e) {
+    print(name + " -> " + error.to_str(e.kind) + ": " + e.message);
+}
 
 // Error 1: a key holding an int cannot take a string
-//user["version"] = "three";
+try { user["version"] = "three"; } catch (error as e) { show("Error 1", e); }
 
 // Error 2: read a key that does not exist
-//print(user["not_exist"]);
+try { print(user["not_exist"]); } catch (error as e) { show("Error 2", e); }
 
 // Error 3: subscript on a value that is not a dict
-//int a = 5;
-//int b = a["key"];
+try {
+    int a = 5;
+    int b = a["key"];
+} catch (error as e) { show("Error 3", e); }
 
 // Error 4: remove a key that does not exist (check with has() first)
-//func_result.remove("missing");
+try { func_result.remove("missing"); } catch (error as e) { show("Error 4", e); }
+
+// Error 5: a literal with 5 nested containers is too deep (a limit, not out of memory)
+try { dict d = {"a": {"b": {"c": {"d": [1]}}}}; } catch (error as e) { show("Error 5", e); }
+
+// Error 6: storing a 4-container dict into a dict makes 5
+try { holder["k2"] = deep; } catch (error as e) { show("Error 6", e); }
+print("holder keys after Error 6: ", holder.len());  // 1: the failed store changed nothing

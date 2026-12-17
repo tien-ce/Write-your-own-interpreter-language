@@ -1,6 +1,9 @@
 // List methods: l.len(), l.push(item), l.pop(), l.remove(index), l.clear()
 // Run: ./ti.out examples/ti/list.ti
 // Every case prints [ok] or [FAIL], and the last line counts them.
+// The Errors section catches each error with try/catch and prints its message under the case.
+
+import error;
 
 int passed = 0;
 int failed = 0;
@@ -135,6 +138,13 @@ check("push a list into itself takes a copy", nested.len() == 2 && nested[1].len
 nested.clear();
 check("clear a nested list", nested.len() == 0);
 
+// At most 4 lists and dicts nested in one another; the values at the bottom do not count
+list list four = [[[[1]]]];
+check("4 nested containers are allowed", four[0][0][0][0] == 1);
+list list three = [[[1]]];
+four.push(three);
+check("push a 3-level list into a list: 4 levels", four.len() == 2 && four[1][0][0][0] == 1);
+
 // -------------------- Null elements --------------------
 list int nulls = [1, 2];
 nulls[0] = null;
@@ -158,15 +168,31 @@ while (many.len() > 0) {
 }
 check("remove every element from the front", many.len() == 0);
 
-print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
-
 // -------------------- Errors --------------------
-// Each line stops the script with the error on its right. Uncomment one to try it.
-// list int x; x.pop();             // list.pop: cannot pop from list of size 0: index out of range
-// list int x = [1]; x.remove(1);   // list.remove: cannot remove index 1 of list of size 1: index out of range
-// list int x = [1]; x.remove(-1);  // list.remove: cannot remove index -1 of list of size 1: index out of range
-// list int x; x.push("a");         // list.push: expected int, but got string
-// list int x; x.push(null);        // list.push: expected int, but got null
-// list int x; x.remove("0");       // Function 'remove' parameter 2 ('index') expected type int, but got string
-// list int x; x.push();            // Function 'push' expects 2 argument(s), but received 1
-// list int x; x.nope();            // Cannot call method 'nope' on list
+// Each try must raise: 'raised' counts the catches that ran, and each prints its message
+int raised = 0;
+
+void check_kind(string name, handle e, int expected) {
+    raised += 1;
+    check(name, e.kind == expected);
+    print("       " + e.message);
+}
+
+try { list int x; x.pop(); }            catch (error as e) { check_kind("pop an empty list", e, error.INDEX_OUT_OF_RANGE); }
+try { list int x = [1]; x.remove(1); }  catch (error as e) { check_kind("remove past the end", e, error.INDEX_OUT_OF_RANGE); }
+try { list int x = [1]; x.remove(-1); } catch (error as e) { check_kind("remove a negative index", e, error.INDEX_OUT_OF_RANGE); }
+try { list int x; x.push("a"); }        catch (error as e) { check_kind("push the wrong type", e, error.TYPE_MISMATCH); }
+try { list int x; x.push(null); }       catch (error as e) { check_kind("push null", e, error.TYPE_MISMATCH); }
+try { list int x; x.remove("0"); }      catch (error as e) { check_kind("remove with a string index", e, error.TYPE_MISMATCH); }
+try { list int x; x.push(); }           catch (error as e) { check_kind("push without an argument", e, error.INVALID_ARG); }
+try { list int x; x.nope(); }           catch (error as e) { check_kind("unknown method", e, error.TYPE_MISMATCH); }
+
+// Too deep: 5 nested containers, reported as a limit (not as out of memory)
+try { list list x = [[[[[1]]]]]; }      catch (error as e) { check_kind("literal with 5 nested containers", e, error.LIMIT_EXCEEDED); }
+try { list list x; x.push(four); }      catch (error as e) { check_kind("push a 4-level list into a list", e, error.LIMIT_EXCEEDED); }
+try { list list x = [[1]]; x[0] = four; } catch (error as e) { check_kind("set a 4-level list as an element", e, error.LIMIT_EXCEEDED); }
+
+check("every bad line raised", raised == 11);
+check("a failed push changes nothing", four.len() == 2);
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
