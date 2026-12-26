@@ -1,0 +1,14 @@
+/*
+ * Build error in the very first token of the file.
+ * Comments are skipped, so '@' below is the first token: the lexer rejects it inside parser_init(),
+ * before parser_parse() starts.
+ * Run: ./ti.out examples/ti/err_first_token.ti
+ *
+ * Expected: the error is logged with this file and line, and the host keeps running:
+ *   [Lexer Error] Unexpected character @, at examples/ti/err_first_token.ti:13
+ * Before the fix in ti_program_compile(), err_jmp was set after parser_init(), so lexer_abort()
+ * jumped through a NULL pointer: a segmentation fault on Linux, a LoadProhibited panic on ESP32.
+ */
+
+@ int a = 1;
+print("never printed: the script does not compile");
