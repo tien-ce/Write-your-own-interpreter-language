@@ -64,22 +64,26 @@ ti_program_t *ti_program_compile(const char *source_code, const char *path, ti_s
         goto fail;
     }
     lexer = lexer_init(&prog->alloc_list, contents);
-    parser = parser_init(&prog->alloc_list, lexer);
-    if (!lexer || !parser) {
+    if (!lexer) {
         goto fail;
     }
-
     /* Step 4: parse; a build error is logged (with the path, so it names its file), then lexer_abort
-     * jumps back here */
+     * jumps back here
+     *
+     * Fix: The err_jmp need to prepare before parser init (that get the first token and can result in the lexer abort) 
+     * */
     lexer->path = prog->path;
     lexer->err_jmp = &err_jmp;
-    if (setjmp(err_jmp) == 0) {
-        prog->root_ast = parser_parse(parser);
-    } else {
-        failed = true;
-        prog->root_ast = NULL;
+    if (setjmp(err_jmp) != 0) {        // came back from lexer_abort
+        outcome = TI_ERR_SYNTAX;
+        goto fail;                     // ti_program_free releases everything
     }
 
+    parser = parser_init(&prog->alloc_list, lexer);
+    if (!parser) {
+        goto fail;
+    }
+    prog->root_ast = parser_parse(parser);
     /* Step 5: the transient frontend is no longer needed (AST nodes stay on the alloc list) */
     tracked_free(&prog->alloc_list, parser);
     tracked_free(&prog->alloc_list, lexer);
