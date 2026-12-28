@@ -198,8 +198,13 @@ void val_free(value_t *value);
  */
 value_t *val_copy(const value_t *val);
 
-/** Most lists and dicts nested in one another (a scalar at the bottom does not count). */
+/**
+ * Most lists and dicts nested in one another (a scalar at the bottom does not count).
+ * A host may set it (1 to 255) with a build flag, the same for the library and the host code.
+ */
+#ifndef TI_MAX_CONTAINER_DEPTH
 #define TI_MAX_CONTAINER_DEPTH 4
+#endif
 
 /**
  * @brief Create a deep copy: lists and dicts are rebuilt, every other value goes to val_copy.
