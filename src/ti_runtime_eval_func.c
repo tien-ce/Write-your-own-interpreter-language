@@ -229,6 +229,9 @@ value_t *run_ti_function(ti_runtime_t *rt, context_t *ctx, function_t *func, val
         ret_val = val_new_void();
     }
 
+    /* An int may be returned as a long */
+    val_widen_to(ret_val, func->return_type);
+
     /* Verify return value type matches declared function return type */
     if (ret_val != NULL && ret_val->type == VAL_LIST && func->return_type == VAL_LIST &&
         func->return_element_type != VAL_NULL && ret_val->list_val->elem_type != func->return_element_type) {
@@ -347,6 +350,8 @@ value_t *run_function(ti_runtime_t *rt, context_t *ctx, function_t *func, value_
         if (func->params[i].type == VAL_ANY) {
             continue;
         }
+        /* An int may be passed as a long */
+        val_widen_to(argv[i], func->params[i].type);
         if (argv[i]->type != func->params[i].type) {
             ti_raise(rt, TI_ERR_TYPE_MISMATCH, node->line, "Function '%s' parameter %d ('%s') expected type %s, but got %s",
                      func->name, i + 1,

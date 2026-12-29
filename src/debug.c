@@ -16,6 +16,7 @@ const char *token_type_to_str(int type)
     case TOKEN_BYTES:     return "TOKEN_BYTES";
     case TOKEN_KW_VOID:   return "TOKEN_KW_VOID";
     case TOKEN_KW_INT:    return "TOKEN_KW_INT";
+    case TOKEN_KW_LONG:   return "TOKEN_KW_LONG";
     case TOKEN_KW_FLOAT:  return "TOKEN_KW_FLOAT";
     case TOKEN_KW_STRING: return "TOKEN_KW_STRING";
     case TOKEN_KW_BOOL:   return "TOKEN_KW_BOOL";
@@ -79,6 +80,7 @@ const char *ast_type_to_str(int type)
 {
     switch (type) {
     case AST_INT_LITERAL:         return "AST_INT_LITERAL";
+    case AST_LONG_LITERAL:        return "AST_LONG_LITERAL";
     case AST_FLOAT_LITERAL:       return "AST_FLOAT_LITERAL";
     case AST_STRING_LITERAL:      return "AST_STRING_LITERAL";
     case AST_BOOLEAN:             return "AST_BOOLEAN";
@@ -150,6 +152,7 @@ const char *val_type_to_str(val_type_t type)
     switch (type) {
     case VAL_NULL:   return "null";
     case VAL_INT:    return "int";
+    case VAL_LONG:   return "long";
     case VAL_FLOAT:  return "float";
     case VAL_STRING: return "string";
     case VAL_BOOL:   return "bool";

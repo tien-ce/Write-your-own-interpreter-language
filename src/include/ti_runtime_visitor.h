@@ -179,6 +179,14 @@ value_t *eval_string_literal(context_t *ctx, ast_t *node);
 value_t *eval_int_literal(context_t *ctx, ast_t *node);
 
 /**
+ * @brief Evaluate a long literal node (a decimal literal that does not fit an int).
+ * @param ctx Pointer to active execution context scope.
+ * @param node Long literal AST node.
+ * @return Newly allocated long value_t.
+ */
+value_t *eval_long_literal(context_t *ctx, ast_t *node);
+
+/**
  * @brief Evaluate a float literal node.
  * @param ctx Pointer to active execution context scope.
  * @param node Float literal AST node.

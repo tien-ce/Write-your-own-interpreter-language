@@ -52,6 +52,18 @@ value_t *val_new_int(int v)
     return val;
 }
 
+/* Create a long value_t */
+value_t *val_new_long(ti_long_t v)
+{
+    /* Allocate and initialize long value container */
+    value_t *val = val_init(VAL_LONG);
+    if (val) {
+        /* Store long payload */
+        val->long_val = v;
+    }
+    return val;
+}
+
 /* Create a float value_t */
 value_t *val_new_float(float v)
 {
@@ -187,6 +199,15 @@ bool val_can_replace(val_type_t current, val_type_t incoming)
     return incoming == VAL_NULL || incoming == current;
 }
 
+/* Turn an int value into a long when the place that receives it holds a long */
+void val_widen_to(value_t *val, val_type_t target)
+{
+    if (val != NULL && val->type == VAL_INT && target == VAL_LONG) {
+        val->long_val = val->int_val;
+        val->type = VAL_LONG;
+    }
+}
+
 /**
  * @brief Create an independent deep copy of a value_t structure.
  */
@@ -205,6 +226,11 @@ value_t *val_copy(const value_t *val)
     case VAL_INT:
         /* Copy integer scalar payload */
         copy->int_val = val->int_val;
+        break;
+
+    case VAL_LONG:
+        /* Copy long scalar payload */
+        copy->long_val = val->long_val;
         break;
 
     case VAL_FLOAT:

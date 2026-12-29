@@ -4,6 +4,7 @@
 #include "include/ti_build_token.h"
 #include "include/tracked_memory.h"
 #include "TienInterpreter.h"
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,6 +119,7 @@ static type_spec_t parser_parse_type(parser_t *parser)
     /* Map the keyword to its value type */
     switch (parser->current_token->type) {
     case TOKEN_KW_INT:    spec.type = VAL_INT;    break;
+    case TOKEN_KW_LONG:   spec.type = VAL_LONG;   break;
     case TOKEN_KW_FLOAT:  spec.type = VAL_FLOAT;  break;
     case TOKEN_KW_STRING: spec.type = VAL_STRING; break;
     case TOKEN_KW_BOOL:   spec.type = VAL_BOOL;   break;
@@ -318,6 +320,7 @@ static ast_t *parser_parse_statement(parser_t *parser)
 {
     switch (parser->current_token->type) {
     case TOKEN_KW_INT:
+    case TOKEN_KW_LONG:
     case TOKEN_KW_FLOAT:
     case TOKEN_KW_STRING:
     case TOKEN_KW_BOOL:
@@ -617,15 +620,22 @@ static ast_t *parser_parse_primary(parser_t *parser)
             int_node->value.int_value = (int)(uint32_t)strtoul(text + 2, NULL, 16);
         } else {
             /* Decimal literal: always positive here (a '-' before it is a unary operator applied later),
-             * so it must fit 0..INT_MAX; strtoll saturates instead of wrapping, so a huge literal fails too */
+             * so it must fit 0..the largest ti_long_t; past 64 bits strtoll saturates and sets ERANGE */
+            errno = 0;
             long long value = strtoll(text, NULL, 10);
-            if (value > INT_MAX) {
-                ti_log("[Parser Error] Integer literal %s does not fit an int (max %d) at " TI_BUILD_AT_FMT "\n",
-                       text, INT_MAX, TI_BUILD_AT_ARGS(parser->lexer, parser->lexer->line_num));
+            if (errno == ERANGE || (ti_long_t)value != value) { // If long is not enabled, (ti_long_t)value will be int_32 != long litteral
+                ti_log("[Parser Error] Integer literal %s does not fit %s at " TI_BUILD_AT_FMT "\n",
+                       text, TI_ENABLE_LONG ? "a long" : "an int", TI_BUILD_AT_ARGS(parser->lexer, parser->lexer->line_num));
                 ti_log_line(parser->lexer->line);
                 lexer_abort(parser->lexer);
             }
-            int_node->value.int_value = (int)value;
+            if (value > INT_MAX) {
+                /* Too big for an int: the literal is a long */
+                int_node->type = AST_LONG_LITERAL;
+                int_node->value.long_value = (ti_long_t)value;
+            } else {
+                int_node->value.int_value = (int)value;
+            }
         }
         parser_eat(parser, TOKEN_INT);
         return int_node;
@@ -1418,6 +1428,7 @@ static ast_t *parser_parse_for_statement(parser_t *parser)
     case TOKEN_SEMI:
         break; /* omitted */
     case TOKEN_KW_INT:
+    case TOKEN_KW_LONG:
     case TOKEN_KW_FLOAT:
     case TOKEN_KW_STRING:
     case TOKEN_KW_BOOL:

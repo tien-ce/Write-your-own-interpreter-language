@@ -225,6 +225,9 @@ static ti_status_t json_append_value(ti_text_buffer_t *text, const value_t *valu
     case VAL_INT:
         return ti_text_append(text, "%d", value->int_val);
 
+    case VAL_LONG:
+        return ti_text_append(text, "%lld", (long long)value->long_val);
+
     case VAL_FLOAT:
         return json_append_float(text, value->float_val);
 
@@ -322,6 +325,9 @@ ti_status_t ti_text_append_value(ti_text_buffer_t *text, const value_t *value)
     switch (value->type) {
     case VAL_INT:
         return ti_text_append(text, "%d", value->int_val);
+
+    case VAL_LONG:
+        return ti_text_append(text, "%lld", (long long)value->long_val);
 
     case VAL_FLOAT:
         /* Same precision as print() */

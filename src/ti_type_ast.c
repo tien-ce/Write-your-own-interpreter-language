@@ -184,6 +184,7 @@ void ast_free(ast_t *ast)
         break;
 
     case AST_INT_LITERAL:
+    case AST_LONG_LITERAL:
     case AST_FLOAT_LITERAL:
     case AST_BOOLEAN:
     case AST_NULL:
@@ -217,6 +218,7 @@ ast_t *ast_clone(alloc_hdr_t **list, const ast_t *ast)
 
     switch (ast->type) {
     case AST_INT_LITERAL:
+    case AST_LONG_LITERAL:
     case AST_FLOAT_LITERAL:
     case AST_BOOLEAN:
     case AST_NULL:

@@ -7,7 +7,27 @@
 extern "C" {
 #endif
 
+/* -------------------- Build Options -------------------- */
+
+/**
+ * Set to 1 with a build flag to give scripts the 64-bit 'long' type. Off by default: it makes every
+ * value_t larger on a 32-bit target. The library and the host code must be built with the same value.
+ */
+#ifndef TI_ENABLE_LONG
+#define TI_ENABLE_LONG 0
+#endif
+
 /* -------------------- Canonical Type Definitions -------------------- */
+
+/**
+ * @brief C type of a VAL_LONG payload. It always exists, so code that handles VAL_LONG needs no #if;
+ * without TI_ENABLE_LONG it is only as wide as an int and value_t keeps its size.
+ */
+#if TI_ENABLE_LONG
+typedef int64_t ti_long_t;
+#else
+typedef int32_t ti_long_t;
+#endif
 
 /**
  * @brief Canonical data type enumeration for both AST syntax and runtime values.
@@ -15,6 +35,7 @@ extern "C" {
 typedef enum {
     VAL_NULL,    // Null / uninitialized / empty return
     VAL_INT,     // Integer type
+    VAL_LONG,    // 64-bit integer type (scripts can use it only when TI_ENABLE_LONG is 1)
     VAL_FLOAT,   // Floating-point type
     VAL_STRING,  // String type
     VAL_BOOL,    // Boolean type

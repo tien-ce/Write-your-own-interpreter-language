@@ -35,6 +35,18 @@ value_t *eval_int_literal(context_t *ctx, ast_t *node)
 }
 
 /**
+ * @brief Evaluate a long literal node.
+ * @param ctx Pointer to context.
+ * @param node Long literal AST node.
+ * @return Newly allocated long value_t.
+ */
+value_t *eval_long_literal(context_t *ctx, ast_t *node)
+{
+    (void)ctx;
+    return val_new_long(node->value.long_value);
+}
+
+/**
  * @brief Evaluate a float literal node.
  * @param ctx Pointer to context.
  * @param node Float literal AST node.

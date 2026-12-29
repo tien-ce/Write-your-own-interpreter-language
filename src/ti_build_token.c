@@ -41,6 +41,7 @@ const char *token_to_str(int token_type)
     case TOKEN_BYTES:       return "BYTES";
     case TOKEN_KW_VOID:     return "VOID";
     case TOKEN_KW_INT:      return "'int'";
+    case TOKEN_KW_LONG:     return "'long'";
     case TOKEN_KW_FLOAT:    return "'float'";
     case TOKEN_KW_STRING:   return "'string'";
     case TOKEN_KW_BOOL:     return "'bool'";

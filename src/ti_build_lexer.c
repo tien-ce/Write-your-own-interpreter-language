@@ -197,6 +197,16 @@ static token_t *lexer_collect_id(lexer_t *lexer)
 
     /* Match type keywords (token type alone identifies the keyword, free raw string) */
     if (strcmp(value, "int") == 0)    { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_INT, NULL); }
+    if (strcmp(value, "long") == 0) {
+        /* 'long' is reserved in every build, but usable only when the host enables it */
+        if (!TI_ENABLE_LONG) {
+            ti_log("[Lexer Error] 'long' is not enabled in this build (TI_ENABLE_LONG) at " TI_BUILD_AT_FMT "\n", TI_BUILD_AT_ARGS(lexer, lexer->line_num));
+            ti_log_line(lexer->line);
+            lexer_abort(lexer);
+        }
+        tracked_free(lexer->alloc_list, value);
+        return token_init(lexer->alloc_list, TOKEN_KW_LONG, NULL);
+    }
     if (strcmp(value, "float") == 0)  { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_FLOAT, NULL); }
     if (strcmp(value, "string") == 0) { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_STRING, NULL); }
     if (strcmp(value, "bool") == 0)   { tracked_free(lexer->alloc_list, value); return token_init(lexer->alloc_list, TOKEN_KW_BOOL, NULL); }

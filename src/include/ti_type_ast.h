@@ -11,6 +11,7 @@ typedef struct AST_STRUCT {
   enum {
     /* LITERALS & IDENTIFIERS */
     AST_INT_LITERAL,          // 10
+    AST_LONG_LITERAL,         // 5000000000 (does not fit an int)
     AST_FLOAT_LITERAL,        // 3.14
     AST_STRING_LITERAL,       // "hello"
     AST_BOOLEAN,              // bool 
@@ -53,6 +54,7 @@ typedef struct AST_STRUCT {
   union {
     /* LITERALS and IDENTIFIERS */
     int int_value;
+    ti_long_t long_value;
     double float_value;
     bool bool_value;
     char *string_value;

@@ -34,6 +34,7 @@ static value_t *eval_default_value(ti_runtime_t *rt, ast_t *node, val_type_t typ
 
     switch (type) {
     case VAL_INT:    /* 0 */
+    case VAL_LONG:   /* 0 */
     case VAL_FLOAT:  /* 0.0 */
     case VAL_BOOL:   /* false */
     case VAL_HANDLE: /* empty handle (handle_val NULL): natives see it as closed until the script assigns one */
@@ -212,6 +213,9 @@ value_t *eval_variable_definition(ti_runtime_t *rt, context_t *ctx, ast_t *node)
     if (value == NULL) {
         goto out;
     }
+
+    /* An int may initialize a long */
+    val_widen_to(value, node->value.variable_definition.variable_type);
 
     /* Enforce declared type matches evaluated value type (null fits any declared type) */
     if (!val_can_replace(node->value.variable_definition.variable_type, value->type)) {
@@ -396,6 +400,9 @@ value_t *eval_assignment(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         if (variable == NULL) {
             goto out;
         }
+
+        /* An int may be assigned to a long */
+        val_widen_to(val, variable->value->type);
 
         /* Verify type compatibility with existing variable: a null variable takes nothing, null replaces anything */
         if (!val_can_replace(variable->value->type, val->type)) {

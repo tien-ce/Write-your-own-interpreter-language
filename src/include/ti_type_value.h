@@ -56,6 +56,7 @@ typedef struct VALUE_STRUCT {
     val_type_t type;
     union {
         int int_val;
+        ti_long_t long_val;
         float float_val;
         char *string_val;
         bool bool_val;
@@ -126,6 +127,13 @@ value_t *val_new_null(void);
  * @return Newly allocated VAL_INT value_t.
  */
 value_t *val_new_int(int v);
+
+/**
+ * @brief Create a long value_t.
+ * @param v Long value (ti_long_t has 64 bits only when TI_ENABLE_LONG is 1).
+ * @return Newly allocated VAL_LONG value_t, or NULL if the allocation fails.
+ */
+value_t *val_new_long(ti_long_t v);
 
 /**
  * @brief Create a float value_t.
@@ -227,6 +235,14 @@ ti_status_t val_deep_copy(const value_t *src, uint8_t max_depth, value_t **out);
  * @return true when the replacement is allowed.
  */
 bool val_can_replace(val_type_t current, val_type_t incoming);
+
+/**
+ * @brief Turn an int value into a long when the place that receives it holds a long.
+ * Every other pair of types is left as it is, so the strict type check after it still applies.
+ * @param val Value about to be stored, changed in place (NULL is ignored).
+ * @param target Type of the variable, parameter, return value or element that receives it.
+ */
+void val_widen_to(value_t *val, val_type_t target);
 
 /* -------------------- Dictionary Functions -------------------- */
 

@@ -42,6 +42,8 @@ value_t *visitor_visit(ti_runtime_t *rt, context_t *ctx, ast_t *node)
         return eval_string_literal(ctx, node);
     case AST_INT_LITERAL:
         return eval_int_literal(ctx, node);
+    case AST_LONG_LITERAL:
+        return eval_long_literal(ctx, node);
     case AST_FLOAT_LITERAL:
         return eval_float_literal(ctx, node);
     case AST_DICT_LITERAL:

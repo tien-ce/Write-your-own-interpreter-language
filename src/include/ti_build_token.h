@@ -17,6 +17,7 @@ typedef enum token_type {
     /* KEYWORDS */
     TOKEN_KW_VOID,
     TOKEN_KW_INT,       // int
+    TOKEN_KW_LONG,      // long
     TOKEN_KW_FLOAT,     // float
     TOKEN_KW_STRING,    // string
     TOKEN_KW_BOOL,      // bool 
