@@ -31,6 +31,9 @@ static value_t *builtin_print(ti_handle_t handle, value_t **argv, int argc)
         case VAL_INT:
             printf("%d", argv[i]->int_val);
             break;
+        case VAL_LONG:
+            printf("%lld", (long long)argv[i]->long_val);
+            break;
         case VAL_FLOAT:
             printf("%.2f", argv[i]->float_val);
             break;

@@ -1,0 +1,300 @@
+// long: a 64-bit integer, for values outside the int range (-2147483648..2147483647)
+// Needs a build with -DTI_ENABLE_LONG=1. Without it 'long' is a syntax error and nothing here runs:
+//   make clean_objs && make CFLAGS="-Wall -Wextra -Isrc -I./lib/chashmap/include -DTI_ENABLE_LONG=1"
+// Run: ./ti.out examples/ti/long.ti
+// Every case prints [ok] or [FAIL], and the last line counts them.
+//   literal                 -> long when it does not fit an int
+//   int stored in a long    -> becomes a long (definition, assignment, parameter, return, dict)
+//   long stored in an int   -> error, use to_int()
+//   list of longs           -> not allowed, use a dict
+//   int  op  long           -> long      bool for a comparison
+//   long op  float          -> float
+//   int  op  int            -> int       an overflow is still an error
+// Not here, because the script would not compile: 9223372036854775808 does not fit a long.
+
+import error;
+
+int passed = 0;
+int failed = 0;
+
+// Values are compared as text, so the checks do not depend on the long operators they test
+void check(string name, string got, string expected) {
+    if (got == expected) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name + ": got " + got + ", expected " + expected);
+    }
+}
+
+// A case that must work raised an error instead
+void broken(handle e) {
+    failed += 1;
+    print("[FAIL] line " + to_string(e.line) + ": " + e.message);
+}
+
+// The text is checked too: the wrong error with the right kind must not pass
+void check_error(string name, handle e, int kind, string text) {
+    string message = e.message;
+    if (e.kind == kind && message.find(text) >= 0) {
+        passed += 1;
+        print("[ok]   " + name);
+    } else {
+        failed += 1;
+        print("[FAIL] " + name + ": wrong error: " + message);
+    }
+}
+
+// A case that must raise an error did not
+void missed(string name) {
+    failed += 1;
+    print("[FAIL] " + name + ": no error");
+}
+
+long big = 5000000000;
+int one = 1;
+
+// -------------------- 1. literals --------------------
+print("--- 1. literals");
+try { check("literal above the int range", to_string(5000000000), "5000000000"); } catch (error as e) { broken(e); }
+try { check("first literal that is a long", to_string(2147483648), "2147483648"); } catch (error as e) { broken(e); }
+try { check("largest long", to_string(9223372036854775807), "9223372036854775807"); } catch (error as e) { broken(e); }
+try { int top = 2147483647; check("largest int is still an int", to_string(top), "2147483647"); } catch (error as e) { broken(e); }
+try { int hex = 0xFFFFFFFF; check("hex is still an int", to_string(hex), "-1"); } catch (error as e) { broken(e); }
+
+// -------------------- 2. definition and assignment --------------------
+print("--- 2. definition and assignment");
+try { long a = 5; check("long = int literal", to_string(a), "5"); } catch (error as e) { broken(e); }
+try { long a; check("default value", to_string(a), "0"); } catch (error as e) { broken(e); }
+try { long a = one; check("long = int variable", to_string(a), "1"); } catch (error as e) { broken(e); }
+try { long a = null; check("long = null", to_string(a), "null"); } catch (error as e) { broken(e); }
+try {
+    long a = 5000000000;
+    a = 7;
+    check("assign an int", to_string(a), "7");
+    a = 6000000000;
+    check("it is still a long after that", to_string(a), "6000000000");
+} catch (error as e) { broken(e); }
+
+int small = 3;
+try { int bad = big; missed("int = long"); } catch (error as e) { check_error("int = long", e, error.TYPE_MISMATCH, "Expected int, but got long"); }
+try { small = big; missed("int variable = long"); } catch (error as e) { check_error("int variable = long", e, error.TYPE_MISMATCH, "Expected int, but got long"); }
+try { long bad = 1.5; missed("long = float"); } catch (error as e) { check_error("long = float", e, error.TYPE_MISMATCH, "Expected long, but got float"); }
+try { float bad = big; missed("float = long"); } catch (error as e) { check_error("float = long", e, error.TYPE_MISMATCH, "Expected float, but got long"); }
+check("a failed assignment changes nothing", to_string(small), "3");
+
+// -------------------- 3. functions --------------------
+print("--- 3. functions");
+long same(long x) {
+    return x;
+}
+long return_int() {
+    return 5;
+}
+int return_long() {
+    return 5000000000;
+}
+void take_int(int x) {
+}
+
+try { check("long parameter", to_string(same(big)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("int for a long parameter", to_string(same(3)), "3"); } catch (error as e) { broken(e); }
+try { check("int returned as long", to_string(return_int()), "5"); } catch (error as e) { broken(e); }
+try { take_int(big); missed("long for an int parameter"); } catch (error as e) { check_error("long for an int parameter", e, error.TYPE_MISMATCH, "expected type int, but got long"); }
+try { return_long(); missed("long returned as int"); } catch (error as e) { check_error("long returned as int", e, error.TYPE_MISMATCH, "declared to return int, but returned long"); }
+
+// -------------------- 4. list --------------------
+print("--- 4. list");
+// A list cannot hold longs: 'list long l;' does not compile, so it cannot be tested here
+list int ints = [1, 2];
+try { ints.push(big); missed("push a long to a list int"); } catch (error as e) { check_error("push a long to a list int", e, error.TYPE_MISMATCH, "expected int, but got long"); }
+try { ints[0] = big; missed("long into a list int"); } catch (error as e) { check_error("long into a list int", e, error.TYPE_MISMATCH, "type mismatch"); }
+try { print(ints[big]); missed("long as an index"); } catch (error as e) { check_error("long as an index", e, error.TYPE_MISMATCH, "index must be an integer"); }
+// Without a declared type the first element decides it
+try { to_string([1, 5000000000]); missed("[int, long] without a declared type"); } catch (error as e) { check_error("[int, long] without a declared type", e, error.TYPE_MISMATCH, "expected type int, but got long"); }
+try { to_string([5000000000]); missed("[long] without a declared type"); } catch (error as e) { check_error("[long] without a declared type", e, error.NO_MEMORY, "Cannot create list value"); }
+check("failed writes change nothing", to_string(ints), "[1,2]");
+
+// -------------------- 5. dict and bytes --------------------
+print("--- 5. dict and bytes");
+try {
+    dict d = {"time": 5000000000};
+    check("long value", to_string(d), "{\"time\":5000000000}");
+    long time = d["time"];
+    check("read it back", to_string(time), "5000000000");
+    d["time"] = 6;
+    d["time"] = 7000000000;
+    check("the key stays a long after an int", to_string(d["time"]), "7000000000");
+} catch (error as e) { broken(e); }
+try { dict d = {"n": 5}; long n = d["n"]; check("int entry read into a long", to_string(n), "5"); } catch (error as e) { broken(e); }
+try { dict d = {"a": {"b": 5000000000}}; check("long in a nested dict", to_string(d["a"]["b"]), "5000000000"); } catch (error as e) { broken(e); }
+// A new key takes the type of its first value
+try { dict d = {"n": 5}; d["n"] = big; missed("long over an int entry"); } catch (error as e) { check_error("long over an int entry", e, error.TYPE_MISMATCH, "type mismatch"); }
+try { bytes b = x"00"; b[0] = big; missed("long into bytes"); } catch (error as e) { check_error("long into bytes", e, error.TYPE_MISMATCH, "must be integers"); }
+
+// -------------------- 6. sign --------------------
+print("--- 6. sign");
+long smallest;
+try { smallest = -9223372036854775807 - 1; check("smallest long", to_string(smallest), "-9223372036854775808"); } catch (error as e) { broken(e); }
+try { check("-long", to_string(-5000000000), "-5000000000"); } catch (error as e) { broken(e); }
+try { check("-(-long)", to_string(-(-big)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("+long", to_string(+big), "5000000000"); } catch (error as e) { broken(e); }
+try { print(-smallest); missed("-(smallest long)"); } catch (error as e) { check_error("-(smallest long)", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+try { print(!big); missed("!long"); } catch (error as e) { check_error("!long", e, error.TYPE_MISMATCH, "only supports bool"); }
+
+// -------------------- 7. arithmetic --------------------
+print("--- 7. arithmetic");
+try { check("long + long", to_string(big + big), "10000000000"); } catch (error as e) { broken(e); }
+try { check("long + int", to_string(big + 1), "5000000001"); } catch (error as e) { broken(e); }
+try { check("int + long", to_string(1 + big), "5000000001"); } catch (error as e) { broken(e); }
+try { check("long - int", to_string(big - 1), "4999999999"); } catch (error as e) { broken(e); }
+try { check("int - long", to_string(1 - big), "-4999999999"); } catch (error as e) { broken(e); }
+try { check("long * int", to_string(big * 3), "15000000000"); } catch (error as e) { broken(e); }
+try { check("long / int truncates", to_string(big / 3), "1666666666"); } catch (error as e) { broken(e); }
+try { check("-long / int truncates toward zero", to_string(-big / 3), "-1666666666"); } catch (error as e) { broken(e); }
+try { check("int / long", to_string(1 / big), "0"); } catch (error as e) { broken(e); }
+try { check("long % int", to_string(big % 7), "2"); } catch (error as e) { broken(e); }
+try { check("-long % int keeps the sign", to_string(-big % 7), "-2"); } catch (error as e) { broken(e); }
+try { check("smallest long % -1", to_string(smallest % -1), "0"); } catch (error as e) { broken(e); }
+
+int number = 100000;
+long wide = 100000;
+try { check("one long operand avoids the int overflow", to_string(wide * number), "10000000000"); } catch (error as e) { broken(e); }
+try { print(number * number); missed("int * int still overflows"); } catch (error as e) { check_error("int * int still overflows", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+// The result is a long even when it is small
+try { int bad = big - 4999999999; missed("the result of long - long is a long"); } catch (error as e) { check_error("the result of long - long is a long", e, error.TYPE_MISMATCH, "Expected int, but got long"); }
+try { int bad = 1 + wide; missed("the result of int + long is a long"); } catch (error as e) { check_error("the result of int + long is a long", e, error.TYPE_MISMATCH, "Expected int, but got long"); }
+
+try { print(9223372036854775807 + 1); missed("overflow in +"); } catch (error as e) { check_error("overflow in +", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+try { print(smallest - 1); missed("overflow in -"); } catch (error as e) { check_error("overflow in -", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+try { print(9223372036854775807 * 2); missed("overflow in *"); } catch (error as e) { check_error("overflow in *", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+try { print(smallest / -1); missed("overflow in /"); } catch (error as e) { check_error("overflow in /", e, error.VALUE_OUT_OF_RANGE, "overflow"); }
+try { print(big / 0); missed("long / 0"); } catch (error as e) { check_error("long / 0", e, error.DIV_ZERO, "zero"); }
+try { print(big % 0); missed("long % 0"); } catch (error as e) { check_error("long % 0", e, error.DIV_ZERO, "zero"); }
+try { print("a" + big); missed("string + long"); } catch (error as e) { check_error("string + long", e, error.TYPE_MISMATCH, "string and long"); }
+
+// -------------------- 8. update operators and loops --------------------
+print("--- 8. update operators and loops");
+try {
+    long count = 4999999999;
+    count++;
+    check("++", to_string(count), "5000000000");
+    count--;
+    check("--", to_string(count), "4999999999");
+    count += 2;
+    check("+= int", to_string(count), "5000000001");
+    count -= big;
+    check("-= long", to_string(count), "1");
+    count *= big;
+    check("*= long", to_string(count), "5000000000");
+    count /= 2;
+    check("/= int", to_string(count), "2500000000");
+    count %= 7;
+    check("%= int", to_string(count), "1");
+} catch (error as e) { broken(e); }
+try {
+    int turns = 0;
+    for (long i = 4999999999; i < 5000000002; i++) {
+        turns += 1;
+    }
+    check("for with a long counter", to_string(turns), "3");
+} catch (error as e) { broken(e); }
+try { small += big; missed("int += long"); } catch (error as e) { check_error("int += long", e, error.TYPE_MISMATCH, "Expected int, but got long"); }
+
+// -------------------- 9. comparison --------------------
+print("--- 9. comparison");
+try { check("long == long", to_string(big == 5000000000), "true"); } catch (error as e) { broken(e); }
+try { check("long == int", to_string(wide == 100000), "true"); } catch (error as e) { broken(e); }
+// The low 32 bits of 4294967297 are 1: comparing as int would say they are equal
+try { check("int == long compares all 64 bits", to_string(1 == 4294967297), "false"); } catch (error as e) { broken(e); }
+try { check("!=", to_string(big != 1), "true"); } catch (error as e) { broken(e); }
+try { check("<", to_string(1 < big), "true"); } catch (error as e) { broken(e); }
+try { check(">", to_string(1 > big), "false"); } catch (error as e) { broken(e); }
+try { check("<=", to_string(big <= big), "true"); } catch (error as e) { broken(e); }
+try { check(">=", to_string(big >= 5000000001), "false"); } catch (error as e) { broken(e); }
+try { check("negative int with long", to_string(-1 < big), "true"); } catch (error as e) { broken(e); }
+try { check("long == null", to_string(big == null), "false"); } catch (error as e) { broken(e); }
+try { if (big) { } missed("long as a condition"); } catch (error as e) { check_error("long as a condition", e, error.TYPE_MISMATCH, "long"); }
+try { print(big && true); missed("long && bool"); } catch (error as e) { check_error("long && bool", e, error.TYPE_MISMATCH, "long and bool"); }
+
+// -------------------- 10. long with float --------------------
+print("--- 10. long with float");
+// 4294967296 is 2^32, which a float holds exactly
+try { float sum = 4294967296 + 0.0; check("long + float is a float", to_string(sum), "4294967296.00"); } catch (error as e) { broken(e); }
+try { float half = 4294967296 * 0.5; check("long * float", to_string(half), "2147483648.00"); } catch (error as e) { broken(e); }
+try { float part = 4294967296 / 8589934592.0; check("long / float", to_string(part), "0.50"); } catch (error as e) { broken(e); }
+try { check("long == float", to_string(4294967296 == 4294967296.0), "true"); } catch (error as e) { broken(e); }
+try { check("comparison with a float is exact up to 2^53", to_string(4294967297 > 4294967296.0), "true"); } catch (error as e) { broken(e); }
+try { print(big / 0.0); missed("long / 0.0"); } catch (error as e) { check_error("long / 0.0", e, error.DIV_ZERO, "zero"); }
+try { print(big % 2.0); missed("long % float"); } catch (error as e) { check_error("long % float", e, error.TYPE_MISMATCH, "long and float"); }
+
+// -------------------- 11. bitwise --------------------
+print("--- 11. bitwise");
+long bit = 1;
+try { check("long | int", to_string(big | 1), "5000000001"); } catch (error as e) { broken(e); }
+try { check("long ^ int", to_string(big ^ 1), "5000000001"); } catch (error as e) { broken(e); }
+try { check("~long", to_string(~big), "-5000000001"); } catch (error as e) { broken(e); }
+try { check("long << int", to_string(bit << 40), "1099511627776"); } catch (error as e) { broken(e); }
+try { check("long << 63 reaches the sign bit", to_string(bit << 63), "-9223372036854775808"); } catch (error as e) { broken(e); }
+try { check("long >> int", to_string(1099511627776 >> 40), "1"); } catch (error as e) { broken(e); }
+try { check(">> keeps the sign", to_string(-big >> 1), "-2500000000"); } catch (error as e) { broken(e); }
+try { check("low 32 bits", to_string(big & 4294967295), "705032704"); } catch (error as e) { broken(e); }
+// 0xFFFFFFFF is the int -1, and as a long it is still -1: all 64 bits are set
+try { check("& 0xFFFFFFFF does not cut to 32 bits", to_string(big & 0xFFFFFFFF), "5000000000"); } catch (error as e) { broken(e); }
+try { print(bit << 64); missed("long << 64"); } catch (error as e) { check_error("long << 64", e, error.VALUE_OUT_OF_RANGE, "0..63"); }
+try { print(1 << 40); missed("int << 40 is still an error"); } catch (error as e) { check_error("int << 40 is still an error", e, error.VALUE_OUT_OF_RANGE, "0..31"); }
+
+// -------------------- 12. conversions --------------------
+print("--- 12. conversions");
+try { check("to_long(int)", to_string(to_long(5)), "5"); } catch (error as e) { broken(e); }
+try { check("to_long(long)", to_string(to_long(big)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("to_long(float) truncates", to_string(to_long(-3.9)), "-3"); } catch (error as e) { broken(e); }
+try { check("to_long(bool)", to_string(to_long(true)), "1"); } catch (error as e) { broken(e); }
+try { check("to_long(string)", to_string(to_long(" 5000000000 ")), "5000000000"); } catch (error as e) { broken(e); }
+try { check("to_long(string, base)", to_string(to_long("1FFFFFFFF", 16)), "8589934591"); } catch (error as e) { broken(e); }
+try { int fits = to_int(wide); check("to_int(long) that fits", to_string(fits), "100000"); } catch (error as e) { broken(e); }
+try { check("to_float(long)", to_string(to_float(4294967296)), "4294967296.00"); } catch (error as e) { broken(e); }
+try { check("to_bool(long)", to_string(to_bool(4294967296)), "true"); } catch (error as e) { broken(e); }
+try {
+    dict d = {"time": to_long(5)};
+    d["time"] = big;
+    check("to_long gives a new key the long type", to_string(d), "{\"time\":5000000000}");
+} catch (error as e) { broken(e); }
+try { to_int(big); missed("to_int(long) that does not fit"); } catch (error as e) { check_error("to_int(long) that does not fit", e, error.VALUE_OUT_OF_RANGE, "to_int"); }
+try { to_int("5000000000"); missed("to_int(string) that does not fit"); } catch (error as e) { check_error("to_int(string) that does not fit", e, error.VALUE_OUT_OF_RANGE, "to_int"); }
+try { to_long("9223372036854775808"); missed("to_long(string) that does not fit"); } catch (error as e) { check_error("to_long(string) that does not fit", e, error.VALUE_OUT_OF_RANGE, "to_long"); }
+try { to_long("12abc"); missed("to_long(not a number)"); } catch (error as e) { check_error("to_long(not a number)", e, error.INVALID_VALUE, "to_long"); }
+
+// -------------------- 13. format --------------------
+print("--- 13. format");
+try { check("%d", format("%d", big), "5000000000"); } catch (error as e) { broken(e); }
+try { check("%012d", format("%012d", big), "005000000000"); } catch (error as e) { broken(e); }
+try { check("%x", format("%x", big), "12a05f200"); } catch (error as e) { broken(e); }
+try { check("%X of a small long", format("%X", to_long(255)), "FF"); } catch (error as e) { broken(e); }
+try { check("%.1f", format("%.1f", 4294967296), "4294967296.0"); } catch (error as e) { broken(e); }
+try { check("int and long in one format", format("%d %d", 1, big), "1 5000000000"); } catch (error as e) { broken(e); }
+try { format("%s", big); missed("%s of a long"); } catch (error as e) { check_error("%s of a long", e, error.TYPE_MISMATCH, "long"); }
+
+// -------------------- 14. from_json --------------------
+print("--- 14. from_json");
+try { long time = from_json("5000000000"); check("number above the int range", to_string(time), "5000000000"); } catch (error as e) { broken(e); }
+try { long time = from_json("-5000000000"); check("number below the int range", to_string(time), "-5000000000"); } catch (error as e) { broken(e); }
+try { int n = from_json("5"); check("a small number is still an int", to_string(n), "5"); } catch (error as e) { broken(e); }
+try { check("in a dict", to_string(from_json("{\"time\":5000000000}")), "{\"time\":5000000000}"); } catch (error as e) { broken(e); }
+try { from_json("[1, 5000000000]"); missed("array [int, long]"); } catch (error as e) { check_error("array [int, long]", e, error.INVALID_VALUE, "cannot contain long"); }
+try { from_json("[5000000000, 1]"); missed("array [long, int]"); } catch (error as e) { check_error("array [long, int]", e, error.INVALID_VALUE, "cannot contain long"); }
+try { from_json("9223372036854775808"); missed("number that does not fit a long"); } catch (error as e) { check_error("number that does not fit a long", e, error.VALUE_OUT_OF_RANGE, "does not fit a long"); }
+
+// -------------------- 15. math --------------------
+print("--- 15. math");
+try { check("abs", to_string(abs(-5000000000)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("min", to_string(min(big, 6000000000)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("max", to_string(max(big, 6000000000)), "6000000000"); } catch (error as e) { broken(e); }
+try { check("min of an int and a long", to_string(min(1, big)), "1"); } catch (error as e) { broken(e); }
+try { check("max of an int and a long", to_string(max(1, big)), "5000000000"); } catch (error as e) { broken(e); }
+try { check("floor of a long is unchanged", to_string(floor(5000000001)), "5000000001"); } catch (error as e) { broken(e); }
+try { check("sqrt", to_string(sqrt(4294967296)), "65536.00"); } catch (error as e) { broken(e); }
+try { abs(smallest); missed("abs(smallest long)"); } catch (error as e) { check_error("abs(smallest long)", e, error.VALUE_OUT_OF_RANGE, "does not fit a long"); }
+
+print("passed: " + to_string(passed) + ", failed: " + to_string(failed));
