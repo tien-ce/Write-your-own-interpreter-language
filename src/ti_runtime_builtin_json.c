@@ -101,6 +101,7 @@ static const char *json_type_name(val_type_t type)
 {
     switch (type) {
     case VAL_INT:    return "int";
+    case VAL_LONG:   return "long";
     case VAL_FLOAT:  return "float";
     case VAL_STRING: return "string";
     case VAL_BOOL:   return "bool";
@@ -324,9 +325,9 @@ static value_t *json_parse_string(json_parser_t *p)
 }
 
 /**
- * @brief Parse a JSON number: an int without '.' or exponent, otherwise a float.
+ * @brief Parse a JSON number: an int without '.' or exponent (a long when it does not fit an int), otherwise a float.
  * @param p Parser state, at '-' or a digit.
- * @return New VAL_INT or VAL_FLOAT, or NULL after json_fail.
+ * @return New VAL_INT, VAL_LONG or VAL_FLOAT, or NULL after json_fail.
  */
 static value_t *json_parse_number(json_parser_t *p)
 {
@@ -375,7 +376,7 @@ static value_t *json_parse_number(json_parser_t *p)
         }
     }
 
-    /* Step 2: convert; the grammar was checked, so strtol / strtof stop exactly at q */
+    /* Step 2: convert; the grammar was checked, so strtoll / strtof stop exactly at q */
     value_t *value;
     errno = 0;
     if (is_float) {
@@ -386,12 +387,13 @@ static value_t *json_parse_number(json_parser_t *p)
         }
         value = val_new_float(number);
     } else {
-        long number = strtol(start, NULL, 10);
-        if (errno == ERANGE || number < INT_MIN || number > INT_MAX) {
-            json_fail(p, TI_ERR_VALUE_OUT_OF_RANGE, "number %.*s does not fit an int", (int)(q - start), start);
+        /* Without TI_ENABLE_LONG a ti_long_t is as wide as an int, so a larger number stops here */
+        long long number = strtoll(start, NULL, 10);
+        if (errno == ERANGE || (ti_long_t)number != number) {
+            json_fail(p, TI_ERR_VALUE_OUT_OF_RANGE, "number %.*s does not fit %s", (int)(q - start), start, TI_ENABLE_LONG ? "a long" : "an int");
             return NULL;
         }
-        value = val_new_int((int)number);
+        value = (number < INT_MIN || number > INT_MAX) ? val_new_long((ti_long_t)number) : val_new_int((int)number);
     }
     if (value == NULL) {
         json_fail(p, TI_ERR_NO_MEMORY, "out of memory");
@@ -521,10 +523,11 @@ static value_t *json_parse_array(json_parser_t *p, int depth)
             return NULL;
         }
         if (list == NULL) {
-            if (item->type == VAL_NULL) {
-                val_free(item);
+            /* No list can hold these; a long after the first element is rejected by json_list_add */
+            if (item->type == VAL_NULL || item->type == VAL_LONG) {
                 p->at = item_at;
-                json_fail(p, TI_ERR_INVALID_VALUE, "an array cannot contain null");
+                json_fail(p, TI_ERR_INVALID_VALUE, "an array cannot contain %s", json_type_name(item->type));
+                val_free(item);
                 return NULL;
             }
             list = val_new_list(item->type);
